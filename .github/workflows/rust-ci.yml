@@ -87,7 +87,7 @@ jobs:
           files: cobertura.xml # The name of the coverage report
 
       - name: SonarQube Scan
-        uses: chainguard-actions/SonarSource-sonarqube-scan-action@ae1b337c32ef94ef76201f2bc5149d77eaa4b218 # v8.5.0
+        uses: chainguard-actions/SonarSource-sonarqube-scan-action@7679b899bacfd5bfaf28b1b7207f9097343e5499 # v8.5.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # Needed to get PR information, if any
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
