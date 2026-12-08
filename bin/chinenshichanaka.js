@@ -3,9 +3,8 @@
 import { WASI } from "node:wasi";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { resolve, dirname, parse, isAbsolute } from "node:path";
+import { resolve, dirname, parse } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -26,30 +25,54 @@ const preopens = {
   [root]: root,
 };
 
-// Process arguments:
-// clap expects [program_name, ...args]
-// If the user specified an input file without an output file, clap defaults output to "favicon.ico".
-// In WASI, relative "favicon.ico" defaults to the root directory which is read-only.
-// We explicitly resolve input and output paths to absolute paths so relative paths work seamlessly from cwd.
+// Translate filesystem-valued arguments to absolute paths for WASI. Other option
+// values (for example --name or --background) must remain unchanged.
 const rawArgs = process.argv.slice(2);
-const positionalIndices = [];
 const translatedArgs = [];
+let positionalCount = 0;
+let nextIsManifestPath = false;
 
 for (let i = 0; i < rawArgs.length; i++) {
   const arg = rawArgs[i];
-  if (arg === "--help" || arg === "-h" || arg === "--version" || arg === "-V") {
+  if (nextIsManifestPath) {
+    translatedArgs.push(resolve(cwd, arg));
+    nextIsManifestPath = false;
+  } else if (arg === "--manifest") {
     translatedArgs.push(arg);
+    nextIsManifestPath = true;
+  } else if (arg.startsWith("--manifest=")) {
+    const value = arg.slice("--manifest=".length);
+    translatedArgs.push(`--manifest=${resolve(cwd, value)}`);
   } else if (arg.startsWith("-")) {
     translatedArgs.push(arg);
   } else {
-    positionalIndices.push(translatedArgs.length);
-    translatedArgs.push(resolve(cwd, arg));
+    const previous = rawArgs[i - 1];
+    const optionTakesValue =
+      previous &&
+      previous.startsWith("--") &&
+      [
+        "platform",
+        "format",
+        "name",
+        "short-name",
+        "colors",
+        "fit",
+        "padding",
+        "background",
+        "android-background",
+        "filter",
+      ].includes(previous.slice(2));
+    if (optionTakesValue) {
+      translatedArgs.push(arg);
+    } else {
+      positionalCount++;
+      translatedArgs.push(resolve(cwd, arg));
+    }
   }
 }
 
-// If 1 positional argument was given (input only), add explicit resolved output path for favicon.ico
-if (positionalIndices.length === 1) {
-  translatedArgs.push(resolve(cwd, "favicon.ico"));
+if (positionalCount === 1) {
+  translatedArgs.push(resolve(cwd, "icons"));
 }
 
 const wasi = new WASI({

@@ -1,170 +1,175 @@
 use assert_cmd::Command;
-use image::{imageops, DynamicImage, Pixel, Rgba};
+use image::{ImageFormat, Rgba, RgbaImage};
 use std::fs;
 use std::path::Path;
-use tempfile::NamedTempFile;
+use tempfile::tempdir;
 
-fn create_test_image(width: u32, height: u32, color: Rgba<u8>) -> DynamicImage {
-    let mut img: DynamicImage = DynamicImage::new_rgba8(width, height);
-    imageops::overlay(
-        &mut img,
-        &DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(1, 1, color.to_rgba())),
-        0,
-        0,
-    );
-    img
+fn source_png(path: &Path) {
+    RgbaImage::from_fn(4, 3, |x, y| Rgba([x as u8 * 60, y as u8 * 60, 180, 255]))
+        .save_with_format(path, ImageFormat::Png)
+        .unwrap();
 }
 
-fn create_temp_image_file(extension: &str, color: Rgba<u8>) -> (NamedTempFile, String) {
-    let temp_file = NamedTempFile::new().expect("Failed to create temp input file");
-    let file_path = temp_file.path().to_str().unwrap().to_owned() + extension;
-    let input_image = create_test_image(100, 150, color);
-    input_image
-        .save(&file_path)
-        .expect("Failed to save input image");
-    (temp_file, file_path)
-}
-
-fn create_temp_output_file(extension: &str) -> (tempfile::TempDir, String) {
-    let temp_dir = tempfile::tempdir().expect("Failed to create temp dir");
-    let output_path = temp_dir.path().to_str().unwrap().to_owned() + extension;
-    (temp_dir, output_path)
+fn source_svg(path: &Path) {
+    fs::write(
+        path,
+        br##"<svg width="12" height="8" xmlns="http://www.w3.org/2000/svg"><rect width="12" height="8" fill="#1267ab"/></svg>"##,
+    )
+    .unwrap();
 }
 
 #[test]
-fn test_cli_tool() {
-    let temp_input: NamedTempFile = NamedTempFile::new().expect("Failed to create temp input file");
-    let input_path = temp_input.path().to_str().unwrap().to_owned() + ".png";
-
-    let input_image = create_test_image(100, 150, Rgba([255, 0, 0, 255]));
-    input_image
-        .save(&input_path)
-        .expect("Failed to save input image");
-
-    let temp_dir: tempfile::TempDir = tempfile::tempdir().expect("Failed to create temp dir");
-    let output_path = temp_dir.path().to_str().unwrap().to_owned() + "/output.ico";
+fn generates_complete_raster_iconset() {
+    let temp = tempdir().unwrap();
+    let input = temp.path().join("input.png");
+    let output = temp.path().join("icons");
+    source_png(&input);
 
     Command::cargo_bin("chinenshichanaka")
-        .expect("Binary not found")
-        .arg(input_path)
-        .arg(&output_path)
+        .unwrap()
+        .args([input.as_os_str(), output.as_os_str()])
+        .arg("--name")
+        .arg("demo")
         .assert()
         .success();
 
-    let output_content = fs::read(output_path).expect("Failed to read output file");
-    let guess = image::guess_format(&output_content).expect("Failed to guess format");
-    assert_eq!(guess, image::ImageFormat::Ico);
+    for path in [
+        "windows/app.ico",
+        "linux/hicolor/48x48/apps/demo.png",
+        "linux/hicolor/index.theme",
+        "macos/AppIcon.appiconset/Contents.json",
+        "ios/AppIcon.appiconset/AppIcon-1024.png",
+        "android/mipmap-anydpi-v26/ic_launcher.xml",
+        "android/play-store-512.png",
+        "web/manifest.webmanifest",
+        "icon-manifest.json",
+    ] {
+        assert!(output.join(path).is_file(), "missing {path}");
+    }
+    assert!(!output.join("icon.svg").exists());
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(output.join("icon-manifest.json")).unwrap()).unwrap();
+    assert!(manifest["artifacts"].as_array().unwrap().len() >= 40);
+    for artifact in manifest["artifacts"].as_array().unwrap() {
+        if artifact["format"] == "png" {
+            assert!(artifact["colors"].as_u64().unwrap() <= 256);
+        }
+    }
 }
 
 #[test]
-fn test_main_with_valid_png_and_ico() {
-    let temp_input = NamedTempFile::new().expect("Failed to create temp input file");
-    let input_path = temp_input.path().to_str().unwrap().to_owned() + ".png";
-    let input_image = create_test_image(100, 150, Rgba([255, 0, 0, 255]));
-    input_image
-        .save(&input_path)
-        .expect("Failed to save input image");
-
-    let temp_dir = tempfile::tempdir().expect("Failed to create temp dir");
-    let output_path = temp_dir.path().to_str().unwrap().to_owned() + "/output.ico";
+fn svg_input_emits_svg_and_respects_platform_selection() {
+    let temp = tempdir().unwrap();
+    let input = temp.path().join("input.svg");
+    let output = temp.path().join("icons");
+    source_svg(&input);
 
     Command::cargo_bin("chinenshichanaka")
-        .expect("Binary not found")
-        .arg(&input_path)
-        .arg(&output_path)
+        .unwrap()
+        .args([input.as_os_str(), output.as_os_str()])
+        .args(["--platform", "linux", "--platform", "web"])
+        .args(["--format", "png", "--format", "svg"])
         .assert()
         .success();
 
-    let output_content = fs::read(output_path).expect("Failed to read output file");
-    let guess = image::guess_format(&output_content).expect("Failed to guess format");
-    assert_eq!(guess, image::ImageFormat::Ico);
+    assert!(output.join("icon.svg").is_file());
+    assert!(output.join("linux/hicolor/scalable/apps/app.svg").is_file());
+    assert!(output.join("web/icons/icon.svg").is_file());
+    assert!(!output.join("windows/app.ico").exists());
+    let web: serde_json::Value =
+        serde_json::from_slice(&fs::read(output.join("web/manifest.webmanifest")).unwrap())
+            .unwrap();
+    assert_eq!(web["icons"].as_array().unwrap().len(), 4);
 }
 
 #[test]
-fn test_main_with_invalid_output_extension() {
-    let (_, input_path) = create_temp_image_file(".png", Rgba([255, 0, 0, 255]));
-    let (_, output_path) = create_temp_output_file("/output.jpg");
+fn legacy_ico_output_contains_multiple_frames() {
+    let temp = tempdir().unwrap();
+    let input = temp.path().join("input.png");
+    let output = temp.path().join("favicon.ico");
+    source_png(&input);
 
-    let assert = Command::cargo_bin("chinenshichanaka")
-        .expect("Binary not found")
-        .arg(&input_path)
-        .arg(&output_path)
-        .arg("--verbose")
+    Command::cargo_bin("chinenshichanaka")
+        .unwrap()
+        .args([input.as_os_str(), output.as_os_str()])
+        .assert()
+        .success();
+
+    let bytes = fs::read(&output).unwrap();
+    assert_eq!(image::guess_format(&bytes).unwrap(), ImageFormat::Ico);
+    assert_eq!(u16::from_le_bytes([bytes[4], bytes[5]]), 14);
+}
+
+#[test]
+fn handles_dry_run_force_and_errors() {
+    let temp = tempdir().unwrap();
+    let input = temp.path().join("input.png");
+    let output = temp.path().join("icons");
+    source_png(&input);
+
+    Command::cargo_bin("chinenshichanaka")
+        .unwrap()
+        .args([input.as_os_str(), output.as_os_str()])
+        .args(["--platform", "web", "--dry-run", "--verbose"])
+        .assert()
+        .success();
+    assert!(!output.exists());
+
+    fs::create_dir_all(&output).unwrap();
+    fs::write(output.join("keep"), b"x").unwrap();
+    Command::cargo_bin("chinenshichanaka")
+        .unwrap()
+        .args([input.as_os_str(), output.as_os_str()])
+        .args(["--platform", "web"])
         .assert()
         .failure();
-
-    let stderr = String::from_utf8(assert.get_output().stderr.clone()).unwrap();
-    assert!(stderr.contains("The output file have to use the 'ico' suffix"));
-}
-
-#[test]
-fn test_main_with_valid_png_default_output() {
-    let (_, input_path) = create_temp_image_file(".png", Rgba([255, 0, 0, 255]));
-    let output_path = std::env::current_dir().unwrap().join("favicon.ico");
-
     Command::cargo_bin("chinenshichanaka")
-        .expect("Binary not found")
-        .arg(&input_path)
+        .unwrap()
+        .args([input.as_os_str(), output.as_os_str()])
+        .args(["--platform", "web", "--force", "--quiet"])
         .assert()
         .success();
 
-    assert!(Path::new(&output_path).exists());
-    let output_content = fs::read(&output_path).expect("Failed to read output file");
-    let guess = image::guess_format(&output_content).expect("Failed to guess format");
-    assert_eq!(guess, image::ImageFormat::Ico);
-
-    fs::remove_file(output_path).expect("Failed to remove output file");
+    Command::cargo_bin("chinenshichanaka")
+        .unwrap()
+        .arg(temp.path().join("missing.png"))
+        .assert()
+        .failure();
+    Command::cargo_bin("chinenshichanaka")
+        .unwrap()
+        .args([input.as_os_str(), output.as_os_str()])
+        .args(["--platform", "windows", "--format", "svg"])
+        .assert()
+        .failure();
 }
 
 #[test]
-fn test_main_with_valid_svg_and_ico() {
-    let temp_input = NamedTempFile::new().expect("Failed to create temp input file");
-    let input_path = temp_input.path().to_str().unwrap().to_owned() + ".svg";
-    let svg_content = r#"
-    <svg width="100" height="100" xmlns="http://www.w3.org/2000/svg">
-        <rect width="100" height="100" style="fill:rgb(0,0,255);"/>
-    </svg>
-    "#;
-    fs::write(&input_path, svg_content).expect("Failed to write SVG content to file");
-
-    let temp_dir = tempfile::tempdir().expect("Failed to create temp dir");
-    let output_path = temp_dir.path().to_str().unwrap().to_owned() + "/output.ico";
-
-    Command::cargo_bin("chinenshichanaka")
-        .expect("Binary not found")
-        .arg(&input_path)
-        .arg(&output_path)
-        .assert()
-        .success();
-
-    let output_content = fs::read(output_path).expect("Failed to read output file");
-    let guess = image::guess_format(&output_content).expect("Failed to guess format");
-    assert_eq!(guess, image::ImageFormat::Ico);
-}
-
-#[test]
-fn test_main_with_valid_svg_default_output() {
-    let temp_input = NamedTempFile::new().expect("Failed to create temp input file");
-    let input_path = temp_input.path().to_str().unwrap().to_owned() + ".svg";
-    let svg_content = r#"
-    <svg width="100" height="100" xmlns="http://www.w3.org/2000/svg">
-        <rect width="100" height="100" style="fill:rgb(0,0,255);"/>
-    </svg>
-    "#;
-    fs::write(&input_path, svg_content).expect("Failed to write SVG content to file");
-
-    let output_path = std::env::current_dir().unwrap().join("favicon.ico");
+fn validates_cli_ranges_and_colors() {
+    let temp = tempdir().unwrap();
+    let input = temp.path().join("input.png");
+    source_png(&input);
+    for args in [
+        vec!["--colors", "1"],
+        vec!["--colors", "many"],
+        vec!["--padding", "46"],
+        vec!["--padding", "many"],
+        vec!["--background", "#123"],
+        vec!["--name", "../bad"],
+    ] {
+        Command::cargo_bin("chinenshichanaka")
+            .unwrap()
+            .arg(&input)
+            .args(args)
+            .assert()
+            .failure();
+    }
 
     Command::cargo_bin("chinenshichanaka")
-        .expect("Binary not found")
-        .arg(&input_path)
+        .unwrap()
+        .args([
+            temp.path().join("missing.png").as_os_str(),
+            temp.path().join("missing.ico").as_os_str(),
+        ])
         .assert()
-        .success();
-
-    assert!(Path::new(&output_path).exists());
-    let output_content = fs::read(&output_path).expect("Failed to read output file");
-    let guess = image::guess_format(&output_content).expect("Failed to guess format");
-    assert_eq!(guess, image::ImageFormat::Ico);
-
-    fs::remove_file(output_path).expect("Failed to remove output file");
+        .failure();
 }

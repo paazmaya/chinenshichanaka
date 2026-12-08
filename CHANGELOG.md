@@ -3,6 +3,14 @@
 This changelog covers the version history and possible upcoming changes.
 It follows the guidance from https://keepachangelog.com/en/1.0.0/.
 
+## Unreleased
+
+- Generate complete Windows, Linux, macOS, iOS, Android, and web icon sets
+- Add multi-resolution ICO output, platform manifests, and generic `icon-manifest.json`
+- Add default 256-color RGBA PNG quantization and image-fit/background/filter options
+- Preserve explicit legacy `INPUT OUTPUT.ico` conversion
+- Enforce 100% line, function, and region coverage for the library
+
 ## `v0.2.0` (2026-09-30)
 
 - Improve CI security hardening

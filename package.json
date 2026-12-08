@@ -1,10 +1,13 @@
 {
   "name": "chinenshichanaka",
   "version": "0.2.0",
-  "description": "Convert an image to a favicon with the size 32x32",
+  "description": "Generate application icon sets for desktop, mobile, and web platforms",
   "keywords": [
     "favicon",
     "ico",
+    "iconset",
+    "android",
+    "ios",
     "image",
     "wasi",
     "wasm",
@@ -35,7 +38,7 @@
   "scripts": {
     "build": "node scripts/build.js",
     "prepublishOnly": "npm run build",
-    "test": "node bin/chinenshichanaka.js --help"
+    "test": "npm run build && node bin/chinenshichanaka.js --help"
   },
   "engines": {
     "node": ">=20.0.0"

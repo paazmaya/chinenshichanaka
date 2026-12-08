@@ -3,12 +3,11 @@ name = "chinenshichanaka"
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.92"
-description = "Convert an image to a favicon with the size 32x32"
+description = "Generate application icon sets for desktop, mobile, and web platforms"
 license = "MIT"
 authors = ["Juga Paazmaya <paazmaya@yahoo.com>"]
-homepage = "https://github.com/paazmaya/chinenshichanaka"
 repository = "https://github.com/paazmaya/chinenshichanaka"
-keywords = ["favicon", "ico", "image", "converter", "cli"]
+keywords = ["icon", "favicon", "ico", "image", "converter", "cli"]
 categories = ["command-line-utilities", "multimedia::images"]
 include = ["src/**/*", "Cargo.toml", "LICENSE", "README.md", "CHANGELOG.md"]
 
@@ -20,6 +19,10 @@ clap = { version = "4.6.7", features = ["derive"] }
 image = "0.25.10"
 color_quant = "2.0.0"
 resvg = "0.50.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+thiserror = "2.0"
 
 [dev-dependencies]
 tempfile = "3.27.0"
@@ -32,7 +35,7 @@ identifier = "fi.paazmaya.chinenshichanaka"
 product-name = "Image Converter"
 out_dir = "packages"
 formats = ["all"]
-description = "Convert an image to a favicon with the size 32x32"
+description = "Generate application icon sets for desktop, mobile, and web platforms"
 resources = ["Cargo.toml", "src", "icon-32x32.png", "icon-128x128.png"]
 icons = ["./icon-32x32.png", "./icon-128x128.png"]
 
