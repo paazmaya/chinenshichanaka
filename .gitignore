@@ -6,3 +6,6 @@ node_modules/
 *.tgz
 *.ico
 .DS_Store
+
+# No dependencies, so no need to lock anything
+package-lock.json

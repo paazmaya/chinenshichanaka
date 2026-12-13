@@ -337,7 +337,10 @@ fn sha256(source: &[u8], path: &Path) -> Result<String> {
     } else {
         source.to_vec()
     };
-    Ok(format!("{:x}", Sha256::digest(data)))
+    Ok(Sha256::digest(data)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
 }
 
 fn io_result<T>(path: &Path, result: std::io::Result<T>) -> Result<T> {

@@ -3,7 +3,7 @@ use std::path::Path;
 use color_quant::NeuQuant;
 use image::{DynamicImage, Rgba, RgbaImage};
 use resvg::tiny_skia::Pixmap;
-use resvg::usvg::{Options, Tree};
+use resvg::usvg::{Options, Resolvers, Tree};
 
 use crate::error::{GenerationError, Result};
 use crate::options::{Fit, GenerationOptions, RgbaColor};
@@ -46,9 +46,11 @@ impl Source {
 
 pub fn render_svg(path: &Path, input: &[u8], size: u32) -> Result<DynamicImage> {
     let tree =
-        Tree::from_data(input, &Options::default()).map_err(|error| GenerationError::Svg {
-            path: path.to_path_buf(),
-            message: error.to_string(),
+        Tree::from_data(input, &Options::default(), &Resolvers::default()).map_err(|error| {
+            GenerationError::Svg {
+                path: path.to_path_buf(),
+                message: error.to_string(),
+            }
         })?;
     let source_size = tree.size();
     let pixmap = {

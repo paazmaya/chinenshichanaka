@@ -3,7 +3,7 @@
 This changelog covers the version history and possible upcoming changes.
 It follows the guidance from https://keepachangelog.com/en/1.0.0/.
 
-## Unreleased
+## `v0.3.0` (2026-12-13)
 
 - Generate complete Windows, Linux, macOS, iOS, Android, and web icon sets
 - Add multi-resolution ICO output, platform manifests, and generic `icon-manifest.json`
