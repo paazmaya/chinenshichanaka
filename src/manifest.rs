@@ -145,12 +145,29 @@ pub fn macos_contents() -> Vec<u8> {
 }
 
 pub fn ios_contents() -> Vec<u8> {
-    value_json(apple_contents(vec![json!({
-        "filename": "AppIcon-1024.png",
-        "idiom": "universal",
-        "platform": "ios",
-        "size": "1024x1024"
-    })]))
+    let entries = crate::specs::IOS_APPICON
+        .iter()
+        .map(|icon| {
+            let mut entry = serde_json::Map::new();
+            entry.insert("size".to_owned(), icon.points.into());
+            entry.insert("expected-size".to_owned(), icon.pixels.to_string().into());
+            entry.insert("filename".to_owned(), format!("{}.png", icon.pixels).into());
+            entry.insert(
+                "folder".to_owned(),
+                "Assets.xcassets/AppIcon.appiconset/".into(),
+            );
+            entry.insert("idiom".to_owned(), icon.idiom.into());
+            entry.insert("scale".to_owned(), icon.scale.into());
+            if let Some(subtype) = icon.subtype {
+                entry.insert("subtype".to_owned(), subtype.into());
+            }
+            if let Some(role) = icon.role {
+                entry.insert("role".to_owned(), role.into());
+            }
+            Value::Object(entry)
+        })
+        .collect();
+    value_json(apple_contents(entries))
 }
 
 pub fn android_launcher_xml() -> Vec<u8> {
@@ -216,7 +233,17 @@ mod tests {
     fn serializes_manifests() {
         let apple = ios_contents();
         let apple: Value = serde_json::from_slice(&apple).unwrap();
-        assert_eq!(apple["images"][0]["size"], "1024x1024");
+        let images = apple["images"].as_array().unwrap();
+        assert_eq!(images.len(), crate::specs::IOS_APPICON.len());
+        assert_eq!(images[0]["size"], "60x60");
+        assert_eq!(images[0]["expected-size"], "180");
+        assert_eq!(images[0]["filename"], "180.png");
+        assert!(images
+            .iter()
+            .any(|image| image["idiom"] == "watch" && image["role"] == "quickLook"));
+        assert!(images
+            .iter()
+            .any(|image| image["idiom"] == "ios-marketing" && image["size"] == "1024x1024"));
 
         let mac = macos_contents();
         let mac: Value = serde_json::from_slice(&mac).unwrap();

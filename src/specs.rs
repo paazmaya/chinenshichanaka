@@ -32,6 +32,94 @@ pub const ANDROID_ADAPTIVE: &[(&str, u32)] = &[
     ("xxxhdpi", 432),
 ];
 
+#[derive(Clone, Copy, Debug)]
+pub struct IosIcon {
+    pub pixels: u32,
+    pub points: &'static str,
+    pub scale: &'static str,
+    pub idiom: &'static str,
+    pub subtype: Option<&'static str>,
+    pub role: Option<&'static str>,
+}
+
+const fn ios_icon(
+    pixels: u32,
+    points: &'static str,
+    scale: &'static str,
+    idiom: &'static str,
+) -> IosIcon {
+    IosIcon {
+        pixels,
+        points,
+        scale,
+        idiom,
+        subtype: None,
+        role: None,
+    }
+}
+
+const fn ios_watch_icon(
+    pixels: u32,
+    points: &'static str,
+    scale: &'static str,
+    subtype: Option<&'static str>,
+    role: &'static str,
+) -> IosIcon {
+    IosIcon {
+        pixels,
+        points,
+        scale,
+        idiom: "watch",
+        subtype,
+        role: Some(role),
+    }
+}
+
+pub const IOS_APPICON: &[IosIcon] = &[
+    ios_icon(180, "60x60", "3x", "iphone"),
+    ios_icon(80, "40x40", "2x", "iphone"),
+    ios_icon(120, "40x40", "3x", "iphone"),
+    ios_icon(120, "60x60", "2x", "iphone"),
+    ios_icon(57, "57x57", "1x", "iphone"),
+    ios_icon(58, "29x29", "2x", "iphone"),
+    ios_icon(29, "29x29", "1x", "iphone"),
+    ios_icon(87, "29x29", "3x", "iphone"),
+    ios_icon(114, "57x57", "2x", "iphone"),
+    ios_icon(40, "20x20", "2x", "iphone"),
+    ios_icon(60, "20x20", "3x", "iphone"),
+    ios_icon(1024, "1024x1024", "1x", "ios-marketing"),
+    ios_icon(80, "40x40", "2x", "ipad"),
+    ios_icon(72, "72x72", "1x", "ipad"),
+    ios_icon(152, "76x76", "2x", "ipad"),
+    ios_icon(100, "50x50", "2x", "ipad"),
+    ios_icon(58, "29x29", "2x", "ipad"),
+    ios_icon(76, "76x76", "1x", "ipad"),
+    ios_icon(29, "29x29", "1x", "ipad"),
+    ios_icon(50, "50x50", "1x", "ipad"),
+    ios_icon(144, "72x72", "2x", "ipad"),
+    ios_icon(40, "40x40", "1x", "ipad"),
+    ios_icon(167, "83.5x83.5", "2x", "ipad"),
+    ios_icon(20, "20x20", "1x", "ipad"),
+    ios_icon(40, "20x20", "2x", "ipad"),
+    ios_watch_icon(80, "40x40", "2x", Some("38mm"), "appLauncher"),
+    ios_watch_icon(88, "44x44", "2x", Some("40mm"), "appLauncher"),
+    ios_watch_icon(102, "51x51", "2x", Some("45mm"), "appLauncher"),
+    ios_watch_icon(108, "54x54", "2x", Some("49mm"), "appLauncher"),
+    ios_watch_icon(92, "46x46", "2x", Some("41mm"), "appLauncher"),
+    ios_watch_icon(100, "50x50", "2x", Some("44mm"), "appLauncher"),
+    ios_watch_icon(172, "86x86", "2x", Some("38mm"), "quickLook"),
+    ios_watch_icon(196, "98x98", "2x", Some("42mm"), "quickLook"),
+    ios_watch_icon(216, "108x108", "2x", Some("44mm"), "quickLook"),
+    ios_watch_icon(234, "117x117", "2x", Some("45mm"), "quickLook"),
+    ios_watch_icon(258, "129x129", "2x", Some("49mm"), "quickLook"),
+    ios_watch_icon(48, "24x24", "2x", Some("38mm"), "notificationCenter"),
+    ios_watch_icon(55, "27.5x27.5", "2x", Some("42mm"), "notificationCenter"),
+    ios_watch_icon(66, "33x33", "2x", Some("45mm"), "notificationCenter"),
+    ios_watch_icon(87, "29x29", "3x", None, "companionSettings"),
+    ios_watch_icon(58, "29x29", "2x", None, "companionSettings"),
+    ios_icon(1024, "1024x1024", "1x", "watch-marketing"),
+];
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PngAsset {
     pub platform: Platform,
@@ -83,6 +171,29 @@ pub fn supports_format(platform: Platform, format: OutputFormat) -> bool {
     )
 }
 
+fn ios_purpose(icon: &IosIcon) -> String {
+    let idiom = match icon.idiom {
+        "iphone" => "iPhone",
+        "ipad" => "iPad",
+        "ios-marketing" => "App Store marketing",
+        "watch" => "watchOS",
+        "watch-marketing" => "watchOS marketing",
+        other => other,
+    };
+    match (icon.role, icon.subtype) {
+        (Some(role), Some(subtype)) => {
+            format!(
+                "{idiom} {role} icon {subtype} at {} {}",
+                icon.points, icon.scale
+            )
+        }
+        (Some(role), None) => {
+            format!("{idiom} {role} icon at {} {}", icon.points, icon.scale)
+        }
+        _ => format!("{idiom} icon at {} {}", icon.points, icon.scale),
+    }
+}
+
 pub fn png_assets(name: &str, platforms: &BTreeSet<Platform>) -> Vec<PngAsset> {
     let mut assets = Vec::new();
     if platforms.contains(&Platform::Windows) {
@@ -131,16 +242,22 @@ pub fn png_assets(name: &str, platforms: &BTreeSet<Platform>) -> Vec<PngAsset> {
         }
     }
     if platforms.contains(&Platform::Ios) {
-        assets.push(PngAsset {
-            platform: Platform::Ios,
-            path: "ios/AppIcon.appiconset/AppIcon-1024.png".to_owned(),
-            width: 1024,
-            height: 1024,
-            purpose: "App Store and Xcode single master".to_owned(),
-            opaque: true,
-            adaptive_layer: false,
-            safe_padding: 0,
-        });
+        let mut rendered = BTreeSet::new();
+        for icon in IOS_APPICON {
+            if !rendered.insert(icon.pixels) {
+                continue;
+            }
+            assets.push(PngAsset {
+                platform: Platform::Ios,
+                path: format!("ios/AppIcon.appiconset/{}.png", icon.pixels),
+                width: icon.pixels,
+                height: icon.pixels,
+                purpose: ios_purpose(icon),
+                opaque: icon.idiom.ends_with("marketing"),
+                adaptive_layer: false,
+                safe_padding: 0,
+            });
+        }
     }
     if platforms.contains(&Platform::Android) {
         for (density, size) in ANDROID_LEGACY {
@@ -281,7 +398,7 @@ mod tests {
     #[test]
     fn builds_complete_asset_catalog() {
         let assets = png_assets("demo", &selected_platforms(&[]));
-        assert_eq!(assets.len(), 61);
+        assert_eq!(assets.len(), 91);
         assert!(assets
             .iter()
             .any(|asset| asset.path.ends_with("demo.png") && asset.width == 48));

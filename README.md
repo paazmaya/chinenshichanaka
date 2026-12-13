@@ -97,7 +97,7 @@ icons/
 │   └── *.png
 ├── ios/AppIcon.appiconset/
 │   ├── Contents.json
-│   └── AppIcon-1024.png
+│   └── {size}.png                 # one file per unique pixel size
 ├── android/
 │   ├── play-store-512.png
 │   ├── mipmap-anydpi-v26/
@@ -168,14 +168,16 @@ Official sources:
 - [Configuring an app icon in Xcode](https://developer.apple.com/documentation/xcode/configuring-your-app-icon)
 - [Apple Design Resources](https://developer.apple.com/design/resources/)
 
-### iOS / iPadOS
+### iOS / iPadOS / watchOS
 
-Current Xcode automatically derives iOS/iPadOS icon variations from a single 1024×1024 master. The generator emits:
+The generator emits one PNG per unique pixel size plus a complete `Contents.json` covering every idiom used by a classic Xcode app icon set:
 
-- `AppIcon.appiconset/AppIcon-1024.png`
-- `AppIcon.appiconset/Contents.json`
+- **iPhone**: 20, 29, 40, 57, and 60 pt at 1x/2x/3x
+- **iPad**: 20, 29, 40, 50, 72, and 76 pt at 1x/2x, plus 83.5 pt at 2x
+- **Apple Watch**: `appLauncher`, `quickLook`, `notificationCenter`, and `companionSettings` roles across 38–49 mm case sizes
+- **Marketing**: opaque 1024×1024 icons for the App Store and Apple Watch
 
-The iOS master is forced opaque and square. It is intended to remain unmasked so the platform can apply required shape treatment. Dark and tinted variants are not fabricated automatically from source artwork.
+Filenames follow the `{pixels}.png` convention (for example `180.png`, `167.png`, `1024.png`), and several `Contents.json` entries intentionally share a file when they resolve to the same pixel size. The 1024×1024 marketing icons are forced opaque; other sizes keep alpha so iOS can apply its mask. Dark and tinted variants are not fabricated automatically from source artwork.
 
 Official sources:
 
