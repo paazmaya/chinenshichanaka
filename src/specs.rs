@@ -412,4 +412,53 @@ mod tests {
             .iter()
             .any(|asset| asset.purpose == "PWA maskable" && asset.safe_padding == 20));
     }
+
+    #[test]
+    fn exercises_ios_icon_constructors_and_purpose_variants() {
+        let app = ios_icon(10, "10x10", "1x", "iphone");
+        assert_eq!(app.pixels, 10);
+        assert_eq!(ios_purpose(&app), "iPhone icon at 10x10 1x");
+
+        let watch = ios_watch_icon(20, "20x20", "2x", Some("44mm"), "quickLook");
+        assert_eq!(watch.role, Some("quickLook"));
+        assert_eq!(watch.subtype, Some("44mm"));
+        assert_eq!(
+            ios_purpose(&watch),
+            "watchOS quickLook icon 44mm at 20x20 2x"
+        );
+
+        let settings = ios_watch_icon(30, "30x30", "1x", None, "companionSettings");
+        assert_eq!(
+            ios_purpose(&settings),
+            "watchOS companionSettings icon at 30x30 1x"
+        );
+
+        let other = ios_icon(40, "40x40", "1x", "custom");
+        assert_eq!(ios_purpose(&other), "custom icon at 40x40 1x");
+        let marketing = ios_icon(1024, "1024x1024", "1x", "watch-marketing");
+        assert_eq!(
+            ios_purpose(&marketing),
+            "watchOS marketing icon at 1024x1024 1x"
+        );
+    }
+
+    #[test]
+    fn exercises_each_png_platform_selection() {
+        for platform in [
+            Platform::Windows,
+            Platform::Linux,
+            Platform::Macos,
+            Platform::Ios,
+            Platform::Android,
+            Platform::Web,
+        ] {
+            let assets = png_assets("demo", &[platform].into_iter().collect());
+            assert!(!assets.is_empty());
+            assert!(assets.iter().all(|asset| asset.platform == platform));
+        }
+
+        let ios = png_assets("demo", &[Platform::Ios].into_iter().collect());
+        let unique_pixels: BTreeSet<_> = ios.iter().map(|asset| asset.width).collect();
+        assert_eq!(ios.len(), unique_pixels.len());
+    }
 }
