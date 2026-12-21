@@ -155,7 +155,7 @@ impl Args {
                 Arg::new("flat")
                     .long("flat")
                     .action(ArgAction::SetTrue)
-                    .help("Write all images and manifest files directly in the output directory"),
+                    .help("Write one image per size ({width}x{height}.png) and all manifest files directly in the output directory"),
             )
             .arg(
                 Arg::new("manifest")

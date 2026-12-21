@@ -8,7 +8,7 @@ It follows the guidance from https://keepachangelog.com/en/1.0.0/.
 - Add Microsoft Store (MSIX) tile and listing image sizes under `windows/store/`, including `1080x1080`, `2160x2160`, `1920x1080`, `3840x2160`, `720x1080`, `1440x2160`, `584x800`, `2400x1200`, `300x300`, `150x150`, `71x71`, `310x310`, and `310x150`
 - Add opaque Apple Mac App Store icon and listing image sizes under `macos/store/`, including `1024x1024`, `1280x800`, `1440x900`, `1920x1280`, `2560x1600`, `2880x1800`, `3840x1646`, and `3840x2560`
 - Always generate store sizes even when upscaling is required, re-rendering SVG sources at the target size
-- Add `--flat` option to write all images and manifest files directly in the output directory with collision-free filenames and updated manifest references
+- Add `--flat` option to write one image per unique size (`{width}x{height}.png`), one `icon.svg` (for SVG input), and all manifest files directly in the output directory with updated manifest references
 - Default `--fit` mode to `cover` so generated images crop to fill target dimensions
 - Speed up conversion with sampled palette quantization, fast PNG encoding, direct SVG target rendering, and parallel native PNG generation
 

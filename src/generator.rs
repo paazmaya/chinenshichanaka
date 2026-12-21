@@ -76,7 +76,7 @@ fn generate_into(
 ) -> Result<()> {
     let mut artifacts = Vec::new();
     let flat = options.flat;
-    let png_specs = png_assets(&options.name, platforms);
+    let png_specs = select_png_specs(png_assets(&options.name, platforms), flat);
     if formats.contains(&OutputFormat::Png) {
         artifacts.extend(generate_png_assets(options, source, &png_specs)?);
     }
@@ -117,6 +117,7 @@ fn generate_into(
         for (path, platform) in [(&paths[0], "all"), (&paths[1], "linux"), (&paths[2], "web")] {
             if (platform == "linux" && !platforms.contains(&Platform::Linux))
                 || (platform == "web" && !platforms.contains(&Platform::Web))
+                || (flat && platform != "all")
             {
                 continue;
             }
@@ -237,8 +238,9 @@ fn plan_artifacts(
     let mut artifacts = Vec::new();
     let flat = options.flat;
     if formats.contains(&OutputFormat::Png) {
+        let png_specs = select_png_specs(png_assets(&options.name, platforms), flat);
         artifacts.extend(
-            png_assets(&options.name, platforms)
+            png_specs
                 .iter()
                 .map(|asset| Artifact::from_png(asset, options.colors, flat)),
         );
@@ -273,6 +275,38 @@ fn plan_artifacts(
     artifacts
 }
 
+fn flat_spec_priority(spec: &crate::specs::PngAsset) -> (bool, bool, bool) {
+    let is_background = spec.adaptive_layer && spec.path.ends_with("background.png");
+    let is_padded = spec.safe_padding > 0;
+    (is_background, is_padded, !spec.opaque)
+}
+
+fn select_png_specs(specs: Vec<crate::specs::PngAsset>, flat: bool) -> Vec<crate::specs::PngAsset> {
+    if !flat {
+        return specs;
+    }
+    let mut by_size: std::collections::BTreeMap<(u32, u32), crate::specs::PngAsset> =
+        std::collections::BTreeMap::new();
+    for spec in specs {
+        let key = (spec.width, spec.height);
+        let replace = by_size
+            .get(&key)
+            .is_none_or(|existing| flat_spec_priority(&spec) < flat_spec_priority(existing));
+        if replace {
+            by_size.insert(key, spec);
+        }
+    }
+    by_size.into_values().collect()
+}
+
+fn emitted_png_path(spec: &crate::specs::PngAsset, flat: bool) -> String {
+    if flat {
+        format!("{}x{}.png", spec.width, spec.height)
+    } else {
+        spec.path.clone()
+    }
+}
+
 fn generate_png_artifact(
     options: &GenerationOptions,
     source: &Source,
@@ -288,7 +322,7 @@ fn generate_png_artifact(
         spec.safe_padding,
     )?;
     let bytes = encode_png(&processed.image);
-    let emitted_path = output_path(&spec.path, options.flat);
+    let emitted_path = emitted_png_path(spec, options.flat);
     write_file(&options.output.join(&emitted_path), &bytes)?;
     Ok(Artifact::from_png(
         spec,
@@ -307,7 +341,7 @@ fn generate_png_assets(
         .map(|spec| {
             options
                 .output
-                .join(output_path(&spec.path, options.flat))
+                .join(emitted_png_path(spec, options.flat))
                 .parent()
                 .expect("catalog PNG paths always have a parent directory")
                 .to_path_buf()
@@ -509,14 +543,18 @@ mod tests {
             .artifacts
             .iter()
             .all(|artifact| !artifact.path.contains('/')));
-        assert!(report
+        let png_paths: Vec<_> = report
             .artifacts
             .iter()
-            .any(|artifact| artifact.path == "windows-store-1080x1080.png"));
-        assert!(report
-            .artifacts
-            .iter()
-            .any(|artifact| artifact.path == "macos-store-1024x1024.png"));
+            .filter(|artifact| artifact.format == "png")
+            .map(|artifact| artifact.path.as_str())
+            .collect();
+        let unique_png_paths: BTreeSet<_> = png_paths.iter().copied().collect();
+        assert_eq!(png_paths.len(), unique_png_paths.len());
+        assert!(unique_png_paths.contains("1080x1080.png"));
+        assert!(unique_png_paths.contains("1024x1024.png"));
+        assert!(unique_png_paths.contains("512x512.png"));
+        assert!(unique_png_paths.len() < png_assets("demo", &selected_platforms(&[])).len());
 
         for entry in fs::read_dir(&output).unwrap() {
             assert!(entry.unwrap().file_type().unwrap().is_file());
@@ -524,8 +562,9 @@ mod tests {
         for file in [
             "icon-manifest.json",
             "windows-app.ico",
-            "windows-store-1080x1080.png",
-            "macos-store-1024x1024.png",
+            "1080x1080.png",
+            "1024x1024.png",
+            "512x512.png",
             "macos-AppIcon.appiconset-Contents.json",
             "ios-AppIcon.appiconset-Contents.json",
             "android-mipmap-anydpi-v26-ic_launcher.xml",
@@ -534,6 +573,9 @@ mod tests {
         ] {
             assert!(output.join(file).is_file(), "missing flat file {file}");
         }
+        // Opaque store sizes win deduplication over transparent icon variants.
+        let store_1024 = image::open(output.join("1024x1024.png")).unwrap();
+        assert!(store_1024.to_rgba8().pixels().all(|pixel| pixel[3] == 255));
         let manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(output.join("icon-manifest.json")).unwrap()).unwrap();
         for artifact in manifest["artifacts"].as_array().unwrap() {

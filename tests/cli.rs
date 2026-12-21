@@ -132,19 +132,35 @@ fn flat_flag_puts_all_files_directly_in_output_directory() {
         "icon-manifest.json",
         "icon.svg",
         "windows-app.ico",
-        "windows-store-1080x1080.png",
-        "macos-store-1024x1024.png",
+        "1080x1080.png",
+        "1024x1024.png",
+        "192x192.png",
+        "512x512.png",
         "macos-AppIcon.appiconset-Contents.json",
         "web-manifest.webmanifest",
-        "web-icons-icon.svg",
     ] {
         assert!(output.join(file).is_file(), "missing {file}");
     }
+    assert!(!output.join("web-icons-icon.svg").exists());
     let web: serde_json::Value =
         serde_json::from_slice(&fs::read(output.join("web-manifest.webmanifest")).unwrap())
             .unwrap();
-    assert_eq!(web["icons"][0]["src"], "web-icons-icon-192x192.png");
-    assert_eq!(web["icons"][3]["src"], "web-icons-icon.svg");
+    assert_eq!(web["icons"][0]["src"], "192x192.png");
+    assert_eq!(web["icons"][2]["src"], "512x512.png");
+    assert_eq!(web["icons"][3]["src"], "icon.svg");
+    let png_count = fs::read_dir(&output)
+        .unwrap()
+        .filter(|entry| {
+            entry
+                .as_ref()
+                .unwrap()
+                .path()
+                .extension()
+                .is_some_and(|ext| ext == "png")
+        })
+        .count();
+    // 48 raw PNG specs (windows 27 + macos 18 + web 3) deduplicate to 38 unique sizes.
+    assert_eq!(png_count, 38);
 }
 
 #[test]

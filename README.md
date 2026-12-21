@@ -284,7 +284,7 @@ chinenshichanaka <INPUT> [OUTPUT]
 | `--filter <FILTER>`            | `lanczos3`, `triangle`, `catmull-rom`, or `nearest`; default `lanczos3`                                       |
 | `--force`                      | Replace an existing nonempty output directory; otherwise the command fails safely                             |
 | `--dry-run`                    | Validate and report the planned artifacts without writing                                                     |
-| `--flat`                       | Write all images and manifest files directly in the output directory using collision-free flattened filenames |
+| `--flat`                       | Write one image per unique size (`{width}x{height}.png`) and all manifest files directly in the output directory |
 | `--manifest <PATH>`            | Copy the generic manifest to an additional path                                                               |
 | `-v`, `--verbose`              | Print every planned/generated artifact                                                                        |
 | `-q`, `--quiet`                | Suppress success output                                                                                       |
@@ -298,7 +298,7 @@ chinenshichanaka <INPUT> [OUTPUT]
 - Adaptive Android and maskable web assets force at least 20% safe padding; a larger requested padding is retained.
 - Store image sizes are always emitted even when the source image is smaller and must be upscaled.
 - SVG source is rendered directly at the required target sizes for raster assets, including upscaled store dimensions.
-- `--flat` places all images and manifest files directly in the output folder by replacing path separators with `-` and updates references inside `Contents.json`, `manifest.webmanifest`, and `icon-manifest.json`.
+- `--flat` places one PNG per unique `{width}x{height}` size (`{width}x{height}.png`), one `icon.svg` (for SVG input), `windows-app.ico`, and all manifest files directly in the output folder. When multiple specs share a size, non-background, unpadded, opaque variants take precedence so shared store sizes remain valid. Manifest references inside `Contents.json`, `manifest.webmanifest`, and `icon-manifest.json` are updated accordingly.
 - `--fit cover` (default) crops the source to fully fill the target dimensions, `contain` letterboxes on the selected background, and `stretch` distorts to the target dimensions.
 - A nonempty output directory is never replaced unless `--force` is provided.
 

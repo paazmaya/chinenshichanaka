@@ -42,7 +42,11 @@ impl Artifact {
             }
         };
         Self {
-            path: output_path(&asset.path, flat),
+            path: if flat {
+                format!("{}x{}.png", asset.width, asset.height)
+            } else {
+                asset.path.clone()
+            },
             platform: platform_name(asset.platform).to_owned(),
             format: "png".to_owned(),
             width: Some(asset.width),
@@ -147,12 +151,11 @@ pub fn macos_contents(flat: bool) -> Vec<u8> {
     let entries = crate::specs::MACOS_ASSETS
         .iter()
         .enumerate()
-        .map(|(index, (_, points, scale))| {
-            let logical_name = format!("icon_{points}_{scale}_{index}.png");
+        .map(|(index, (pixels, points, scale))| {
             let filename = if flat {
-                output_path(&format!("macos/AppIcon.appiconset/{logical_name}"), true)
+                format!("{pixels}x{pixels}.png")
             } else {
-                logical_name
+                format!("icon_{points}_{scale}_{index}.png")
             };
             json!({
                 "filename": filename,
@@ -170,11 +173,10 @@ pub fn ios_contents(flat: bool) -> Vec<u8> {
         .iter()
         .map(|icon| {
             let mut entry = serde_json::Map::new();
-            let logical_name = format!("{}.png", icon.pixels);
             let filename = if flat {
-                output_path(&format!("ios/AppIcon.appiconset/{logical_name}"), true)
+                format!("{}x{}.png", icon.pixels, icon.pixels)
             } else {
-                logical_name
+                format!("{}.png", icon.pixels)
             };
             entry.insert("size".to_owned(), icon.points.into());
             entry.insert("expected-size".to_owned(), icon.pixels.to_string().into());
@@ -210,20 +212,20 @@ pub fn android_launcher_xml() -> Vec<u8> {
 }
 
 pub fn web_manifest(name: &str, short_name: &str, has_svg: bool, flat: bool) -> Vec<u8> {
-    let src = |file: &str| {
+    let icon_src = |size_file: &str, normal_file: &str| {
         if flat {
-            output_path(&format!("web/icons/{file}"), true)
+            size_file.to_owned()
         } else {
-            format!("icons/{file}")
+            format!("icons/{normal_file}")
         }
     };
     let mut icons = vec![
-        json!({"src": src("icon-192x192.png"), "sizes": "192x192", "type": "image/png", "purpose": "any"}),
-        json!({"src": src("icon-512x512.png"), "sizes": "512x512", "type": "image/png", "purpose": "any"}),
-        json!({"src": src("icon-maskable-512x512.png"), "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}),
+        json!({"src": icon_src("192x192.png", "icon-192x192.png"), "sizes": "192x192", "type": "image/png", "purpose": "any"}),
+        json!({"src": icon_src("512x512.png", "icon-512x512.png"), "sizes": "512x512", "type": "image/png", "purpose": "any"}),
+        json!({"src": icon_src("512x512.png", "icon-maskable-512x512.png"), "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}),
     ];
     if has_svg {
-        icons.push(json!({"src": src("icon.svg"), "sizes": "any", "type": "image/svg+xml", "purpose": "any"}));
+        icons.push(json!({"src": icon_src("icon.svg", "icon.svg"), "sizes": "any", "type": "image/svg+xml", "purpose": "any"}));
     }
     value_json(json!({
         "name": name,
@@ -284,7 +286,7 @@ mod tests {
 
         let apple_flat: Value = serde_json::from_slice(&ios_contents(true)).unwrap();
         let flat_images = apple_flat["images"].as_array().unwrap();
-        assert_eq!(flat_images[0]["filename"], "ios-AppIcon.appiconset-180.png");
+        assert_eq!(flat_images[0]["filename"], "180x180.png");
         assert!(flat_images[0].get("folder").is_none());
 
         let mac = macos_contents(false);
@@ -293,10 +295,7 @@ mod tests {
         assert_eq!(mac["images"][0]["filename"], "icon_16x16_1x_0.png");
 
         let mac_flat: Value = serde_json::from_slice(&macos_contents(true)).unwrap();
-        assert_eq!(
-            mac_flat["images"][0]["filename"],
-            "macos-AppIcon.appiconset-icon_16x16_1x_0.png"
-        );
+        assert_eq!(mac_flat["images"][0]["filename"], "16x16.png");
 
         let web: Value =
             serde_json::from_slice(&web_manifest("Long Name", "Short", true, false)).unwrap();
@@ -307,8 +306,9 @@ mod tests {
         assert_eq!(web["icons"].as_array().unwrap().len(), 3);
         let web_flat: Value =
             serde_json::from_slice(&web_manifest("Long Name", "Short", true, true)).unwrap();
-        assert_eq!(web_flat["icons"][0]["src"], "web-icons-icon-192x192.png");
-        assert_eq!(web_flat["icons"][3]["src"], "web-icons-icon.svg");
+        assert_eq!(web_flat["icons"][0]["src"], "192x192.png");
+        assert_eq!(web_flat["icons"][2]["src"], "512x512.png");
+        assert_eq!(web_flat["icons"][3]["src"], "icon.svg");
     }
 
     #[test]
@@ -338,7 +338,7 @@ mod tests {
             safe_padding: 0,
         };
         let flat_ms = Artifact::from_png(&ms_store, None, true);
-        assert_eq!(flat_ms.path, "windows-store-1080x1080.png");
+        assert_eq!(flat_ms.path, "1080x1080.png");
         assert_eq!(flat_ms.destination, "Microsoft Store listing asset");
 
         let mac_store = crate::specs::PngAsset {
@@ -352,7 +352,7 @@ mod tests {
             safe_padding: 0,
         };
         let flat_mac = Artifact::from_png(&mac_store, None, true);
-        assert_eq!(flat_mac.path, "macos-store-1024x1024.png");
+        assert_eq!(flat_mac.path, "1024x1024.png");
         assert_eq!(flat_mac.destination, "Mac App Store listing asset");
         let xml = android_launcher_xml();
         assert!(String::from_utf8(xml).unwrap().contains("<adaptive-icon"));
