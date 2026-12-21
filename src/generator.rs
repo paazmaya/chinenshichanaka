@@ -7,7 +7,7 @@ use image::{ExtendedColorType, ImageEncoder};
 use sha2::{Digest, Sha256};
 
 use crate::error::{GenerationError, Result};
-use crate::manifest::{Artifact, IconManifest};
+use crate::manifest::{output_path, Artifact, IconManifest};
 use crate::options::{GenerationOptions, OutputFormat, Platform};
 use crate::pipeline::{process, Source};
 use crate::specs::{png_assets, selected_formats, selected_platforms, WINDOWS_SIZES};
@@ -74,6 +74,7 @@ fn generate_into(
     formats: &BTreeSet<OutputFormat>,
 ) -> Result<()> {
     let mut artifacts = Vec::new();
+    let flat = options.flat;
     let png_specs = png_assets(&options.name, platforms);
     if formats.contains(&OutputFormat::Png) {
         for spec in &png_specs {
@@ -87,17 +88,18 @@ fn generate_into(
                 spec.safe_padding,
             )?;
             let bytes = encode_png(&processed.image);
-            write_file(&options.output.join(&spec.path), &bytes)?;
-            artifacts.push(Artifact::from_png(spec, processed.color_count));
+            let emitted_path = output_path(&spec.path, flat);
+            write_file(&options.output.join(&emitted_path), &bytes)?;
+            artifacts.push(Artifact::from_png(spec, processed.color_count, flat));
         }
     }
 
     if platforms.contains(&Platform::Windows) && formats.contains(&OutputFormat::Ico) {
         let bytes = encode_ico(source, options)?;
-        let path = "windows/app.ico";
-        write_file(&options.output.join(path), &bytes)?;
+        let path = output_path("windows/app.ico", flat);
+        write_file(&options.output.join(&path), &bytes)?;
         artifacts.push(Artifact {
-            path: path.to_owned(),
+            path,
             platform: "windows".to_owned(),
             format: "ico".to_owned(),
             width: None,
@@ -131,9 +133,10 @@ fn generate_into(
             {
                 continue;
             }
-            write_file(&options.output.join(path), bytes)?;
+            let emitted_path = output_path(path, flat);
+            write_file(&options.output.join(&emitted_path), bytes)?;
             artifacts.push(Artifact {
-                path: path.clone(),
+                path: emitted_path,
                 platform: platform.to_owned(),
                 format: "svg".to_owned(),
                 width: None,
@@ -151,26 +154,26 @@ fn generate_into(
     }
 
     if platforms.contains(&Platform::Macos) && formats.contains(&OutputFormat::Png) {
+        let path = output_path("macos/AppIcon.appiconset/Contents.json", flat);
         write_file(
-            &options
-                .output
-                .join("macos/AppIcon.appiconset/Contents.json"),
-            &crate::manifest::macos_contents(),
+            &options.output.join(&path),
+            &crate::manifest::macos_contents(flat),
         )?;
         artifacts.push(metadata_artifact(
-            "macos/AppIcon.appiconset/Contents.json",
+            &path,
             Platform::Macos,
             "json",
             "Xcode asset catalog metadata",
         ));
     }
     if platforms.contains(&Platform::Ios) && formats.contains(&OutputFormat::Png) {
+        let path = output_path("ios/AppIcon.appiconset/Contents.json", flat);
         write_file(
-            &options.output.join("ios/AppIcon.appiconset/Contents.json"),
-            &crate::manifest::ios_contents(),
+            &options.output.join(&path),
+            &crate::manifest::ios_contents(flat),
         )?;
         artifacts.push(metadata_artifact(
-            "ios/AppIcon.appiconset/Contents.json",
+            &path,
             Platform::Ios,
             "json",
             "Xcode asset catalog metadata",
@@ -178,13 +181,14 @@ fn generate_into(
     }
     if platforms.contains(&Platform::Android) && formats.contains(&OutputFormat::Png) {
         let xml = crate::manifest::android_launcher_xml();
-        for path in [
+        for logical in [
             "android/mipmap-anydpi-v26/ic_launcher.xml",
             "android/mipmap-anydpi-v26/ic_launcher_round.xml",
         ] {
-            write_file(&options.output.join(path), &xml)?;
+            let path = output_path(logical, flat);
+            write_file(&options.output.join(&path), &xml)?;
             artifacts.push(metadata_artifact(
-                path,
+                &path,
                 Platform::Android,
                 "xml",
                 "adaptive launcher declaration",
@@ -192,12 +196,13 @@ fn generate_into(
         }
     }
     if platforms.contains(&Platform::Linux) && formats.contains(&OutputFormat::Png) {
+        let path = output_path("linux/hicolor/index.theme", flat);
         write_file(
-            &options.output.join("linux/hicolor/index.theme"),
+            &options.output.join(&path),
             &crate::manifest::linux_index_theme(&options.name, has_svg),
         )?;
         artifacts.push(metadata_artifact(
-            "linux/hicolor/index.theme",
+            &path,
             Platform::Linux,
             "ini",
             "Freedesktop icon theme metadata",
@@ -205,12 +210,13 @@ fn generate_into(
     }
     if platforms.contains(&Platform::Web) && formats.contains(&OutputFormat::Png) {
         let short_name = options.short_name.as_deref().unwrap_or(&options.name);
+        let path = output_path("web/manifest.webmanifest", flat);
         write_file(
-            &options.output.join("web/manifest.webmanifest"),
-            &crate::manifest::web_manifest(&options.name, short_name, has_svg),
+            &options.output.join(&path),
+            &crate::manifest::web_manifest(&options.name, short_name, has_svg, flat),
         )?;
         artifacts.push(metadata_artifact(
-            "web/manifest.webmanifest",
+            &path,
             Platform::Web,
             "json",
             "PWA icon manifest",
@@ -242,16 +248,17 @@ fn plan_artifacts(
     formats: &BTreeSet<OutputFormat>,
 ) -> Vec<Artifact> {
     let mut artifacts = Vec::new();
+    let flat = options.flat;
     if formats.contains(&OutputFormat::Png) {
         artifacts.extend(
             png_assets(&options.name, platforms)
                 .iter()
-                .map(|asset| Artifact::from_png(asset, options.colors)),
+                .map(|asset| Artifact::from_png(asset, options.colors, flat)),
         );
     }
     if platforms.contains(&Platform::Windows) && formats.contains(&OutputFormat::Ico) {
         artifacts.push(Artifact {
-            path: "windows/app.ico".to_owned(),
+            path: output_path("windows/app.ico", flat),
             platform: "windows".to_owned(),
             format: "ico".to_owned(),
             width: None,
@@ -266,7 +273,7 @@ fn plan_artifacts(
         && (platforms.contains(&Platform::Linux) || platforms.contains(&Platform::Web))
     {
         artifacts.push(Artifact {
-            path: "icon.svg".to_owned(),
+            path: output_path("icon.svg", flat),
             platform: "all".to_owned(),
             format: "svg".to_owned(),
             width: None,
@@ -380,6 +387,7 @@ mod tests {
             filter: Filter::Nearest,
             force: false,
             dry_run: false,
+            flat: false,
             manifest_copy: None,
         }
     }
@@ -416,6 +424,55 @@ mod tests {
 
         config.name.clear();
         assert!(generate(&config).is_err());
+    }
+
+    #[test]
+    fn generates_flat_output_without_subdirectories() {
+        let temp = tempdir().unwrap();
+        let input = temp.path().join("input.png");
+        source(&input);
+        let output = temp.path().join("flat-icons");
+        let mut config = options(input, output.clone());
+        config.colors = None;
+        config.flat = true;
+
+        let report = generate(&config).unwrap();
+        assert!(report
+            .artifacts
+            .iter()
+            .all(|artifact| !artifact.path.contains('/')));
+        assert!(report
+            .artifacts
+            .iter()
+            .any(|artifact| artifact.path == "windows-store-1080x1080.png"));
+        assert!(report
+            .artifacts
+            .iter()
+            .any(|artifact| artifact.path == "macos-store-1024x1024.png"));
+
+        for entry in fs::read_dir(&output).unwrap() {
+            assert!(entry.unwrap().file_type().unwrap().is_file());
+        }
+        for file in [
+            "icon-manifest.json",
+            "windows-app.ico",
+            "windows-store-1080x1080.png",
+            "macos-store-1024x1024.png",
+            "macos-AppIcon.appiconset-Contents.json",
+            "ios-AppIcon.appiconset-Contents.json",
+            "android-mipmap-anydpi-v26-ic_launcher.xml",
+            "linux-hicolor-index.theme",
+            "web-manifest.webmanifest",
+        ] {
+            assert!(output.join(file).is_file(), "missing flat file {file}");
+        }
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(output.join("icon-manifest.json")).unwrap()).unwrap();
+        for artifact in manifest["artifacts"].as_array().unwrap() {
+            let path = artifact["path"].as_str().unwrap();
+            assert!(!path.contains('/'), "unexpected nested path {path}");
+            assert!(output.join(path).is_file(), "missing artifact {path}");
+        }
     }
 
     #[test]

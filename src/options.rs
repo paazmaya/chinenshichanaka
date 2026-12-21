@@ -116,6 +116,7 @@ pub struct GenerationOptions {
     pub filter: Filter,
     pub force: bool,
     pub dry_run: bool,
+    pub flat: bool,
     pub manifest_copy: Option<PathBuf>,
 }
 
@@ -192,6 +193,7 @@ mod tests {
             filter: Filter::Lanczos3,
             force: false,
             dry_run: false,
+            flat: false,
             manifest_copy: None,
         }
     }

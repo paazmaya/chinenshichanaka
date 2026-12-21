@@ -3,6 +3,86 @@ use std::collections::BTreeSet;
 use crate::options::{OutputFormat, Platform};
 
 pub const WINDOWS_SIZES: &[u32] = &[16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256];
+pub const WINDOWS_STORE_ASSETS: &[StoreAsset] = &[
+    StoreAsset {
+        width: 71,
+        height: 71,
+        purpose: "Microsoft Store small tile (Square71x71Logo)",
+        opaque: false,
+    },
+    StoreAsset {
+        width: 150,
+        height: 150,
+        purpose: "Microsoft Store medium tile (Square150x150Logo)",
+        opaque: false,
+    },
+    StoreAsset {
+        width: 300,
+        height: 300,
+        purpose: "Microsoft Store 1:1 app tile icon",
+        opaque: false,
+    },
+    StoreAsset {
+        width: 310,
+        height: 310,
+        purpose: "Microsoft Store large tile (Square310x310Logo)",
+        opaque: false,
+    },
+    StoreAsset {
+        width: 310,
+        height: 150,
+        purpose: "Microsoft Store wide tile (Wide310x150Logo)",
+        opaque: false,
+    },
+    StoreAsset {
+        width: 584,
+        height: 800,
+        purpose: "Microsoft Store Xbox branded key art",
+        opaque: false,
+    },
+    StoreAsset {
+        width: 720,
+        height: 1080,
+        purpose: "Microsoft Store 2:3 poster art",
+        opaque: false,
+    },
+    StoreAsset {
+        width: 1080,
+        height: 1080,
+        purpose: "Microsoft Store 1:1 box art",
+        opaque: false,
+    },
+    StoreAsset {
+        width: 1440,
+        height: 2160,
+        purpose: "Microsoft Store 2:3 poster art (2x)",
+        opaque: false,
+    },
+    StoreAsset {
+        width: 1920,
+        height: 1080,
+        purpose: "Microsoft Store 16:9 super hero art",
+        opaque: false,
+    },
+    StoreAsset {
+        width: 2160,
+        height: 2160,
+        purpose: "Microsoft Store 1:1 box art (2x)",
+        opaque: false,
+    },
+    StoreAsset {
+        width: 2400,
+        height: 1200,
+        purpose: "Microsoft Store 2:1 holographic image",
+        opaque: false,
+    },
+    StoreAsset {
+        width: 3840,
+        height: 2160,
+        purpose: "Microsoft Store 16:9 super hero art (4K)",
+        opaque: false,
+    },
+];
 pub const LINUX_SIZES: &[u32] = &[16, 22, 24, 32, 48, 64, 96, 128, 256, 512];
 pub const MACOS_ASSETS: &[(u32, &str, &str)] = &[
     (16, "16x16", "1x"),
@@ -15,6 +95,56 @@ pub const MACOS_ASSETS: &[(u32, &str, &str)] = &[
     (512, "256x256", "2x"),
     (512, "512x512", "1x"),
     (1024, "512x512", "2x"),
+];
+pub const MACOS_STORE_ASSETS: &[StoreAsset] = &[
+    StoreAsset {
+        width: 1024,
+        height: 1024,
+        purpose: "Mac App Store icon",
+        opaque: true,
+    },
+    StoreAsset {
+        width: 1280,
+        height: 800,
+        purpose: "Mac App Store 16:10 canvas (minimum)",
+        opaque: true,
+    },
+    StoreAsset {
+        width: 1440,
+        height: 900,
+        purpose: "Mac App Store 16:10 canvas",
+        opaque: true,
+    },
+    StoreAsset {
+        width: 1920,
+        height: 1280,
+        purpose: "Mac App Store 3:2 search results asset (minimum)",
+        opaque: true,
+    },
+    StoreAsset {
+        width: 2560,
+        height: 1600,
+        purpose: "Mac App Store 16:10 canvas (Retina)",
+        opaque: true,
+    },
+    StoreAsset {
+        width: 2880,
+        height: 1800,
+        purpose: "Mac App Store 16:10 canvas (Retina max)",
+        opaque: true,
+    },
+    StoreAsset {
+        width: 3840,
+        height: 1646,
+        purpose: "Mac App Store 21:9 product page header",
+        opaque: true,
+    },
+    StoreAsset {
+        width: 3840,
+        height: 2560,
+        purpose: "Mac App Store 3:2 search results asset (maximum)",
+        opaque: true,
+    },
 ];
 pub const ANDROID_LEGACY: &[(&str, u32)] = &[
     ("ldpi", 36),
@@ -31,6 +161,14 @@ pub const ANDROID_ADAPTIVE: &[(&str, u32)] = &[
     ("xxhdpi", 324),
     ("xxxhdpi", 432),
 ];
+
+#[derive(Clone, Copy, Debug)]
+pub struct StoreAsset {
+    pub width: u32,
+    pub height: u32,
+    pub purpose: &'static str,
+    pub opaque: bool,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct IosIcon {
@@ -209,6 +347,18 @@ pub fn png_assets(name: &str, platforms: &BTreeSet<Platform>) -> Vec<PngAsset> {
                 safe_padding: 0,
             });
         }
+        for store in WINDOWS_STORE_ASSETS {
+            assets.push(PngAsset {
+                platform: Platform::Windows,
+                path: format!("windows/store/{}x{}.png", store.width, store.height),
+                width: store.width,
+                height: store.height,
+                purpose: store.purpose.to_owned(),
+                opaque: store.opaque,
+                adaptive_layer: false,
+                safe_padding: 0,
+            });
+        }
     }
     if platforms.contains(&Platform::Linux) {
         for size in LINUX_SIZES {
@@ -236,6 +386,18 @@ pub fn png_assets(name: &str, platforms: &BTreeSet<Platform>) -> Vec<PngAsset> {
                 height: *pixels,
                 purpose: format!("macOS {points} point at {scale}"),
                 opaque: false,
+                adaptive_layer: false,
+                safe_padding: 0,
+            });
+        }
+        for store in MACOS_STORE_ASSETS {
+            assets.push(PngAsset {
+                platform: Platform::Macos,
+                path: format!("macos/store/{}x{}.png", store.width, store.height),
+                width: store.width,
+                height: store.height,
+                purpose: store.purpose.to_owned(),
+                opaque: store.opaque,
                 adaptive_layer: false,
                 safe_padding: 0,
             });
@@ -398,10 +560,36 @@ mod tests {
     #[test]
     fn builds_complete_asset_catalog() {
         let assets = png_assets("demo", &selected_platforms(&[]));
-        assert_eq!(assets.len(), 91);
+        assert_eq!(assets.len(), 112);
         assert!(assets
             .iter()
             .any(|asset| asset.path.ends_with("demo.png") && asset.width == 48));
+        assert!(assets.iter().any(|asset| {
+            asset.path == "windows/store/1080x1080.png"
+                && asset.width == 1080
+                && asset.height == 1080
+                && asset.platform == Platform::Windows
+        }));
+        assert!(assets.iter().any(|asset| {
+            asset.path == "windows/store/3840x2160.png"
+                && asset.width == 3840
+                && asset.height == 2160
+                && asset.platform == Platform::Windows
+        }));
+        assert!(assets.iter().any(|asset| {
+            asset.path == "macos/store/1024x1024.png"
+                && asset.width == 1024
+                && asset.height == 1024
+                && asset.opaque
+                && asset.platform == Platform::Macos
+        }));
+        assert!(assets.iter().any(|asset| {
+            asset.path == "macos/store/3840x1646.png"
+                && asset.width == 3840
+                && asset.height == 1646
+                && asset.opaque
+                && asset.platform == Platform::Macos
+        }));
         assert!(assets
             .iter()
             .any(|asset| asset.width == 1024 && asset.platform == Platform::Ios));

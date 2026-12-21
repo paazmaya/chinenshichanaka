@@ -35,9 +35,16 @@ fn generates_complete_raster_iconset() {
 
     for path in [
         "windows/app.ico",
+        "windows/store/300x300.png",
+        "windows/store/1080x1080.png",
+        "windows/store/1920x1080.png",
+        "windows/store/3840x2160.png",
         "linux/hicolor/48x48/apps/demo.png",
         "linux/hicolor/index.theme",
         "macos/AppIcon.appiconset/Contents.json",
+        "macos/store/1024x1024.png",
+        "macos/store/2880x1800.png",
+        "macos/store/3840x1646.png",
         "ios/AppIcon.appiconset/Contents.json",
         "ios/AppIcon.appiconset/1024.png",
         "android/mipmap-anydpi-v26/ic_launcher.xml",
@@ -47,6 +54,11 @@ fn generates_complete_raster_iconset() {
     ] {
         assert!(output.join(path).is_file(), "missing {path}");
     }
+    let ms_box = image::open(output.join("windows/store/1080x1080.png")).unwrap();
+    assert_eq!((ms_box.width(), ms_box.height()), (1080, 1080));
+    let mac_store = image::open(output.join("macos/store/1024x1024.png")).unwrap();
+    assert_eq!((mac_store.width(), mac_store.height()), (1024, 1024));
+    assert!(mac_store.to_rgba8().pixels().all(|pixel| pixel[3] == 255));
     assert!(!output.join("icon.svg").exists());
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(output.join("icon-manifest.json")).unwrap()).unwrap();
@@ -81,6 +93,55 @@ fn svg_input_emits_svg_and_respects_platform_selection() {
         serde_json::from_slice(&fs::read(output.join("web/manifest.webmanifest")).unwrap())
             .unwrap();
     assert_eq!(web["icons"].as_array().unwrap().len(), 4);
+}
+
+#[test]
+fn flat_flag_puts_all_files_directly_in_output_directory() {
+    let temp = tempdir().unwrap();
+    let input = temp.path().join("input.svg");
+    let output = temp.path().join("flat");
+    source_svg(&input);
+
+    Command::cargo_bin("chinenshichanaka")
+        .unwrap()
+        .args([input.as_os_str(), output.as_os_str()])
+        .args([
+            "--platform",
+            "windows",
+            "--platform",
+            "macos",
+            "--platform",
+            "web",
+        ])
+        .args(["--flat", "--no-quantize"])
+        .assert()
+        .success();
+
+    for entry in fs::read_dir(&output).unwrap() {
+        let entry = entry.unwrap();
+        assert!(
+            entry.file_type().unwrap().is_file(),
+            "expected flat file, found {:?}",
+            entry.path()
+        );
+    }
+    for file in [
+        "icon-manifest.json",
+        "icon.svg",
+        "windows-app.ico",
+        "windows-store-1080x1080.png",
+        "macos-store-1024x1024.png",
+        "macos-AppIcon.appiconset-Contents.json",
+        "web-manifest.webmanifest",
+        "web-icons-icon.svg",
+    ] {
+        assert!(output.join(file).is_file(), "missing {file}");
+    }
+    let web: serde_json::Value =
+        serde_json::from_slice(&fs::read(output.join("web-manifest.webmanifest")).unwrap())
+            .unwrap();
+    assert_eq!(web["icons"][0]["src"], "web-icons-icon-192x192.png");
+    assert_eq!(web["icons"][3]["src"], "web-icons-icon.svg");
 }
 
 #[test]

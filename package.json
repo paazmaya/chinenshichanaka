@@ -3,12 +3,12 @@
   "version": "0.3.0",
   "description": "Generate application icon sets for desktop, mobile, and web platforms",
   "keywords": [
+    "android",
     "favicon",
     "ico",
     "iconset",
-    "android",
-    "ios",
     "image",
+    "ios",
     "wasi",
     "wasm",
     "webassembly"

@@ -22,6 +22,7 @@ struct Args {
     filter: Filter,
     force: bool,
     dry_run: bool,
+    flat: bool,
     manifest: Option<PathBuf>,
     verbose: bool,
     quiet: bool,
@@ -151,6 +152,12 @@ impl Args {
                     .help("Validate and print the plan without writing files"),
             )
             .arg(
+                Arg::new("flat")
+                    .long("flat")
+                    .action(ArgAction::SetTrue)
+                    .help("Write all images and manifest files directly in the output directory"),
+            )
+            .arg(
                 Arg::new("manifest")
                     .long("manifest")
                     .value_parser(PathBufValueParser::new())
@@ -215,6 +222,7 @@ impl Args {
             filter: *matches.get_one::<Filter>("filter").unwrap(),
             force: matches.get_flag("force"),
             dry_run: matches.get_flag("dry_run"),
+            flat: matches.get_flag("flat"),
             manifest: matches.get_one::<PathBuf>("manifest").cloned(),
             verbose: matches.get_flag("verbose"),
             quiet: matches.get_flag("quiet"),
@@ -247,6 +255,7 @@ impl Args {
             filter: self.filter,
             force: self.force,
             dry_run: self.dry_run,
+            flat: self.flat,
             manifest_copy: self.manifest,
         })
     }
@@ -335,6 +344,7 @@ mod tests {
         assert_eq!(defaults.formats, vec![OutputFormat::All]);
         assert_eq!(defaults.output, PathBuf::from("icons"));
         assert_eq!(defaults.colors, Some(256));
+        assert!(!defaults.flat);
 
         let explicit = Args::try_parse_from([
             "tool",
@@ -345,6 +355,7 @@ mod tests {
             "--format",
             "svg",
             "--no-quantize",
+            "--flat",
             "--quiet",
         ])
         .unwrap()
@@ -353,6 +364,7 @@ mod tests {
         assert_eq!(explicit.platforms, vec![Platform::Linux]);
         assert_eq!(explicit.formats, vec![OutputFormat::Svg]);
         assert_eq!(explicit.colors, None);
+        assert!(explicit.flat);
     }
 
     #[test]

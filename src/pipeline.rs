@@ -110,13 +110,20 @@ pub fn process(
     let padding_y = ((height as f64) * f64::from(padding) / 100.0).round() as u32;
     let inner_width = width.saturating_sub(padding_x * 2).max(1);
     let inner_height = height.saturating_sub(padding_y * 2).max(1);
+    let max_dim = inner_width.max(inner_height);
+    let upscaled_svg = match (
+        &source.svg,
+        max_dim > source.image.width().max(source.image.height()),
+    ) {
+        (Some(bytes), true) => Some(render_svg(Path::new("source.svg"), bytes, max_dim)?),
+        _ => None,
+    };
+    let source_image = upscaled_svg.as_ref().unwrap_or(&source.image);
     let filter = options.filter.image_filter();
     let resized = match options.fit {
-        Fit::Contain => source.image.resize(inner_width, inner_height, filter),
-        Fit::Cover => source
-            .image
-            .resize_to_fill(inner_width, inner_height, filter),
-        Fit::Stretch => source.image.resize_exact(inner_width, inner_height, filter),
+        Fit::Contain => source_image.resize(inner_width, inner_height, filter),
+        Fit::Cover => source_image.resize_to_fill(inner_width, inner_height, filter),
+        Fit::Stretch => source_image.resize_exact(inner_width, inner_height, filter),
     };
     let x = ((width - resized.width()) / 2) as i64;
     let y = ((height - resized.height()) / 2) as i64;
@@ -216,6 +223,7 @@ mod tests {
             filter: Filter::Nearest,
             force: false,
             dry_run: false,
+            flat: false,
             manifest_copy: None,
         }
     }
@@ -310,6 +318,30 @@ mod tests {
             .to_rgba8()
             .pixels()
             .all(|pixel| pixel.0 == config.android_background.0));
+
+        // Upscaling raster inputs produces the requested dimensions even when larger than source.
+        config.colors = None;
+        let upscaled_raster = process(&source, 1080, 1080, &config, false, false, 0).unwrap();
+        assert_eq!(upscaled_raster.image.dimensions(), (1080, 1080));
+
+        // Upscaling SVG inputs re-renders directly at the target size.
+        let svg_bytes =
+            br#"<svg width="4" height="4" xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4" fill="red"/></svg>"#
+                .to_vec();
+        let svg_source = Source {
+            image: DynamicImage::new_rgba8(4, 4),
+            svg: Some(svg_bytes),
+        };
+        let upscaled_svg = process(&svg_source, 16, 12, &config, false, false, 0).unwrap();
+        assert_eq!(upscaled_svg.image.dimensions(), (16, 12));
+        let bad_svg_source = Source {
+            image: DynamicImage::new_rgba8(4, 4),
+            svg: Some(b"not svg".to_vec()),
+        };
+        assert!(matches!(
+            process(&bad_svg_source, 16, 16, &config, false, false, 0),
+            Err(GenerationError::Svg { .. })
+        ));
     }
 
     #[test]
