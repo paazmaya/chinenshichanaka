@@ -25,8 +25,8 @@ pub enum OutputFormat {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
 pub enum Fit {
-    #[default]
     Contain,
+    #[default]
     Cover,
     Stretch,
 }
@@ -186,7 +186,7 @@ mod tests {
             platforms: vec![Platform::Windows],
             formats: vec![OutputFormat::Ico],
             colors: Some(256),
-            fit: Fit::Contain,
+            fit: Fit::Cover,
             padding: 0,
             background: RgbaColor::transparent(),
             android_background: RgbaColor::white(),

@@ -56,6 +56,9 @@ fn generates_complete_raster_iconset() {
     }
     let ms_box = image::open(output.join("windows/store/1080x1080.png")).unwrap();
     assert_eq!((ms_box.width(), ms_box.height()), (1080, 1080));
+    // Default fit mode is `cover`, so corners must be filled with the source image (no letterboxing).
+    assert_eq!(ms_box.to_rgba8().get_pixel(0, 0)[3], 255);
+    assert_eq!(ms_box.to_rgba8().get_pixel(1079, 1079)[3], 255);
     let mac_store = image::open(output.join("macos/store/1024x1024.png")).unwrap();
     assert_eq!((mac_store.width(), mac_store.height()), (1024, 1024));
     assert!(mac_store.to_rgba8().pixels().all(|pixel| pixel[3] == 255));

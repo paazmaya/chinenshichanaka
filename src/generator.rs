@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use image::codecs::ico::{IcoEncoder, IcoFrame};
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::{ExtendedColorType, ImageEncoder};
 use sha2::{Digest, Sha256};
 
@@ -77,21 +78,7 @@ fn generate_into(
     let flat = options.flat;
     let png_specs = png_assets(&options.name, platforms);
     if formats.contains(&OutputFormat::Png) {
-        for spec in &png_specs {
-            let processed = process(
-                source,
-                spec.width,
-                spec.height,
-                options,
-                spec.opaque,
-                spec.adaptive_layer && spec.path.ends_with("background.png"),
-                spec.safe_padding,
-            )?;
-            let bytes = encode_png(&processed.image);
-            let emitted_path = output_path(&spec.path, flat);
-            write_file(&options.output.join(&emitted_path), &bytes)?;
-            artifacts.push(Artifact::from_png(spec, processed.color_count, flat));
-        }
+        artifacts.extend(generate_png_assets(options, source, &png_specs)?);
     }
 
     if platforms.contains(&Platform::Windows) && formats.contains(&OutputFormat::Ico) {
@@ -286,15 +273,96 @@ fn plan_artifacts(
     artifacts
 }
 
+fn generate_png_artifact(
+    options: &GenerationOptions,
+    source: &Source,
+    spec: &crate::specs::PngAsset,
+) -> Result<Artifact> {
+    let processed = process(
+        source,
+        spec.width,
+        spec.height,
+        options,
+        spec.opaque,
+        spec.adaptive_layer && spec.path.ends_with("background.png"),
+        spec.safe_padding,
+    )?;
+    let bytes = encode_png(&processed.image);
+    let emitted_path = output_path(&spec.path, options.flat);
+    write_file(&options.output.join(&emitted_path), &bytes)?;
+    Ok(Artifact::from_png(
+        spec,
+        processed.color_count,
+        options.flat,
+    ))
+}
+
+fn generate_png_assets(
+    options: &GenerationOptions,
+    source: &Source,
+    png_specs: &[crate::specs::PngAsset],
+) -> Result<Vec<Artifact>> {
+    let parents: BTreeSet<PathBuf> = png_specs
+        .iter()
+        .map(|spec| {
+            options
+                .output
+                .join(output_path(&spec.path, options.flat))
+                .parent()
+                .expect("catalog PNG paths always have a parent directory")
+                .to_path_buf()
+        })
+        .collect();
+    for parent in parents {
+        io_result(&parent, fs::create_dir_all(&parent))?;
+    }
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let worker_count = std::thread::available_parallelism()
+            .map(std::num::NonZeroUsize::get)
+            .unwrap_or(1)
+            .min(png_specs.len().max(1));
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let collected = std::sync::Mutex::new(Vec::with_capacity(png_specs.len()));
+        std::thread::scope(|scope| {
+            for _ in 0..worker_count {
+                scope.spawn(|| loop {
+                    let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(spec) = png_specs.get(index) else {
+                        break;
+                    };
+                    let result = generate_png_artifact(options, source, spec);
+                    collected.lock().unwrap().push((index, result));
+                });
+            }
+        });
+        let mut results: Vec<Option<Result<Artifact>>> =
+            (0..png_specs.len()).map(|_| None).collect();
+        for (index, result) in collected.into_inner().unwrap() {
+            results[index] = Some(result);
+        }
+        results
+            .into_iter()
+            .map(|slot| slot.expect("every PNG spec was processed"))
+            .collect()
+    }
+    #[cfg(target_family = "wasm")]
+    {
+        png_specs
+            .iter()
+            .map(|spec| generate_png_artifact(options, source, spec))
+            .collect()
+    }
+}
+
 fn encode_png(image: &image::DynamicImage) -> Vec<u8> {
     let mut bytes = Vec::new();
-    image::codecs::png::PngEncoder::new(&mut bytes)
-        .write_image(
-            image.to_rgba8().as_raw(),
-            image.width(),
-            image.height(),
-            ExtendedColorType::Rgba8,
-        )
+    let raw = image
+        .as_rgba8()
+        .expect("processed images are always RGBA8")
+        .as_raw();
+    PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, FilterType::Sub)
+        .write_image(raw, image.width(), image.height(), ExtendedColorType::Rgba8)
         .expect("RGBA8 target images always have valid PNG dimensions");
     bytes
 }
@@ -380,7 +448,7 @@ mod tests {
             platforms: vec![Platform::All],
             formats: vec![OutputFormat::All],
             colors: Some(16),
-            fit: Fit::Contain,
+            fit: Fit::Cover,
             padding: 0,
             background: RgbaColor::transparent(),
             android_background: RgbaColor::parse("#123456").unwrap(),
@@ -656,6 +724,18 @@ mod tests {
             &[OutputFormat::Png].into_iter().collect()
         )
         .is_err());
+
+        let blocked_png_output = temp.path().join("blocked-png-output");
+        fs::create_dir_all(blocked_png_output.join("windows/store/1080x1080.png")).unwrap();
+        config.output = blocked_png_output;
+        assert!(generate_into(
+            &config,
+            &base,
+            &[Platform::Windows].into_iter().collect(),
+            &[OutputFormat::Png].into_iter().collect()
+        )
+        .is_err());
+        config.output = blocked_output.clone();
         assert!(generate_into(
             &config,
             &base,

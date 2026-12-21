@@ -277,7 +277,7 @@ chinenshichanaka <INPUT> [OUTPUT]
 | `--short-name <NAME>`          | Optional short name for the web manifest                                                                      |
 | `--colors <2..=256>`           | Maximum RGBA palette size for PNG and ICO generation; default 256                                             |
 | `--no-quantize`                | Preserve full PNG color; conflicts with `--colors`                                                            |
-| `--fit <MODE>`                 | `contain`, `cover`, or `stretch`; default `contain`                                                           |
+| `--fit <MODE>`                 | `cover`, `contain`, or `stretch`; default `cover`                                                             |
 | `--padding <0..=45>`           | Percentage of padding on each side; default 0                                                                 |
 | `--background <COLOR>`         | `transparent`, `#RRGGBB`, or `#RRGGBBAA`; default transparent                                                 |
 | `--android-background <COLOR>` | Android adaptive background color; default `#FFFFFF`                                                          |
@@ -299,7 +299,7 @@ chinenshichanaka <INPUT> [OUTPUT]
 - Store image sizes are always emitted even when the source image is smaller and must be upscaled.
 - SVG source is rendered directly at the required target sizes for raster assets, including upscaled store dimensions.
 - `--flat` places all images and manifest files directly in the output folder by replacing path separators with `-` and updates references inside `Contents.json`, `manifest.webmanifest`, and `icon-manifest.json`.
-- `--fit cover` crops to fill, `contain` letterboxes on the selected background, and `stretch` distorts to the target square.
+- `--fit cover` (default) crops the source to fully fill the target dimensions, `contain` letterboxes on the selected background, and `stretch` distorts to the target dimensions.
 - A nonempty output directory is never replaced unless `--force` is provided.
 
 Input format support follows the enabled [`image-rs` codecs](https://github.com/image-rs/image?tab=readme-ov-file#supported-image-formats). SVG input is rendered with [resvg](https://github.com/linebender/resvg).

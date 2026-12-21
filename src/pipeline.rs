@@ -45,6 +45,16 @@ impl Source {
 }
 
 pub fn render_svg(path: &Path, input: &[u8], size: u32) -> Result<DynamicImage> {
+    render_svg_fit(path, input, size, size, Fit::Contain)
+}
+
+fn render_svg_fit(
+    path: &Path,
+    input: &[u8],
+    width: u32,
+    height: u32,
+    fit: Fit,
+) -> Result<DynamicImage> {
     let tree =
         Tree::from_data(input, &Options::default(), &Resolvers::default()).map_err(|error| {
             GenerationError::Svg {
@@ -53,24 +63,30 @@ pub fn render_svg(path: &Path, input: &[u8], size: u32) -> Result<DynamicImage> 
             }
         })?;
     let source_size = tree.size();
-    let pixmap = {
-        let mut pixmap = Pixmap::new(size, size).ok_or(GenerationError::EmptyImage)?;
-        let scale = f32::min(
-            size as f32 / source_size.width(),
-            size as f32 / source_size.height(),
-        );
-        let rendered_width = source_size.width() * scale;
-        let rendered_height = source_size.height() * scale;
-        let transform = resvg::tiny_skia::Transform::from_translate(
-            (size as f32 - rendered_width) / 2.0,
-            (size as f32 - rendered_height) / 2.0,
-        )
-        .pre_scale(scale, scale);
-        resvg::render(&tree, transform, &mut pixmap.as_mut());
-        pixmap
+    let mut pixmap = Pixmap::new(width, height).ok_or(GenerationError::EmptyImage)?;
+    let scale_x = width as f32 / source_size.width();
+    let scale_y = height as f32 / source_size.height();
+    let (sx, sy) = match fit {
+        Fit::Contain => {
+            let scale = f32::min(scale_x, scale_y);
+            (scale, scale)
+        }
+        Fit::Cover => {
+            let scale = f32::max(scale_x, scale_y);
+            (scale, scale)
+        }
+        Fit::Stretch => (scale_x, scale_y),
     };
+    let rendered_width = source_size.width() * sx;
+    let rendered_height = source_size.height() * sy;
+    let transform = resvg::tiny_skia::Transform::from_translate(
+        (width as f32 - rendered_width) / 2.0,
+        (height as f32 - rendered_height) / 2.0,
+    )
+    .pre_scale(sx, sy);
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
     Ok(DynamicImage::from(
-        RgbaImage::from_raw(size, size, pixmap.data().to_vec())
+        RgbaImage::from_raw(width, height, pixmap.data().to_vec())
             .expect("pixmap dimensions and buffer length match"),
     ))
 }
@@ -111,26 +127,34 @@ pub fn process(
     let inner_width = width.saturating_sub(padding_x * 2).max(1);
     let inner_height = height.saturating_sub(padding_y * 2).max(1);
     let max_dim = inner_width.max(inner_height);
-    let upscaled_svg = match (
+    let resized = match (
         &source.svg,
         max_dim > source.image.width().max(source.image.height()),
     ) {
-        (Some(bytes), true) => Some(render_svg(Path::new("source.svg"), bytes, max_dim)?),
-        _ => None,
-    };
-    let source_image = upscaled_svg.as_ref().unwrap_or(&source.image);
-    let filter = options.filter.image_filter();
-    let resized = match options.fit {
-        Fit::Contain => source_image.resize(inner_width, inner_height, filter),
-        Fit::Cover => source_image.resize_to_fill(inner_width, inner_height, filter),
-        Fit::Stretch => source_image.resize_exact(inner_width, inner_height, filter),
+        (Some(bytes), true) => render_svg_fit(
+            Path::new("source.svg"),
+            bytes,
+            inner_width,
+            inner_height,
+            options.fit,
+        )?,
+        _ => {
+            let filter = options.filter.image_filter();
+            match options.fit {
+                Fit::Contain => source.image.resize(inner_width, inner_height, filter),
+                Fit::Cover => source
+                    .image
+                    .resize_to_fill(inner_width, inner_height, filter),
+                Fit::Stretch => source.image.resize_exact(inner_width, inner_height, filter),
+            }
+        }
     };
     let x = ((width - resized.width()) / 2) as i64;
     let y = ((height - resized.height()) / 2) as i64;
     image::imageops::overlay(&mut canvas, &resized, x, y);
     if opaque && canvas.color().has_alpha() {
         let mut flattened = RgbaImage::from_pixel(width, height, Rgba(background.0));
-        image::imageops::overlay(&mut flattened, &canvas.to_rgba8(), 0, 0);
+        image::imageops::overlay(&mut flattened, canvas.as_rgba8().unwrap(), 0, 0);
         canvas = DynamicImage::ImageRgba8(flattened);
     }
     let processed = quantize(canvas, options.colors)?;
@@ -151,6 +175,9 @@ fn force_opaque(mut processed: ProcessedImage) -> ProcessedImage {
     processed
 }
 
+const MAX_QUANT_SAMPLE_PIXELS: usize = 65_536;
+const QUANT_CACHE_SIZE: usize = 4096;
+
 pub fn quantize(image: DynamicImage, colors: Option<usize>) -> Result<ProcessedImage> {
     let Some(colors) = colors else {
         return Ok(ProcessedImage {
@@ -163,26 +190,54 @@ pub fn quantize(image: DynamicImage, colors: Option<usize>) -> Result<ProcessedI
             "colors must be between 2 and 256".to_owned(),
         ));
     }
-    let rgba = image.to_rgba8();
-    let quantizer = NeuQuant::new(10, colors, rgba.as_raw());
+    let mut rgba = image.into_rgba8();
+    let raw = rgba.as_raw();
+    let pixel_count = raw.len() / 4;
+    let quantizer = if pixel_count > MAX_QUANT_SAMPLE_PIXELS {
+        let step = pixel_count / MAX_QUANT_SAMPLE_PIXELS;
+        let mut sample = Vec::with_capacity((pixel_count / step + 1) * 4);
+        for chunk in raw.as_chunks::<4>().0.iter().step_by(step) {
+            sample.extend_from_slice(chunk);
+        }
+        NeuQuant::new(10, colors, &sample)
+    } else {
+        NeuQuant::new(10, colors, raw)
+    };
     let palette = quantizer.color_map_rgba();
-    let mut output = Vec::with_capacity(rgba.as_raw().len());
-    for pixel in rgba.pixels() {
-        let index = quantizer.index_of(&pixel.0) * 4;
-        output.extend_from_slice(&palette[index..index + 4]);
+    let mut used = [false; 256];
+    let mut cache: Vec<Option<(u32, u8)>> = vec![None; QUANT_CACHE_SIZE];
+    for pixel in rgba.pixels_mut() {
+        let key = u32::from_ne_bytes(pixel.0);
+        let slot = (key.wrapping_mul(0x9e37_79b1) as usize) & (QUANT_CACHE_SIZE - 1);
+        let index = match cache[slot] {
+            Some((cached_key, cached_index)) if cached_key == key => cached_index as usize,
+            _ => {
+                let found = quantizer.index_of(&pixel.0);
+                cache[slot] = Some((key, found as u8));
+                found
+            }
+        };
+        used[index] = true;
+        let offset = index * 4;
+        pixel.0.copy_from_slice(&palette[offset..offset + 4]);
     }
-    let image = DynamicImage::ImageRgba8(
-        RgbaImage::from_raw(image.width(), image.height(), output)
-            .expect("quantized dimensions and buffer length match"),
-    );
-    let color_count = image
-        .to_rgba8()
-        .pixels()
-        .map(|pixel| pixel.0)
+    let color_count = used
+        .iter()
+        .enumerate()
+        .filter(|&(_, &is_used)| is_used)
+        .map(|(index, _)| {
+            let offset = index * 4;
+            [
+                palette[offset],
+                palette[offset + 1],
+                palette[offset + 2],
+                palette[offset + 3],
+            ]
+        })
         .collect::<std::collections::BTreeSet<_>>()
         .len();
     Ok(ProcessedImage {
-        image,
+        image: DynamicImage::ImageRgba8(rgba),
         color_count: Some(color_count),
     })
 }
@@ -216,7 +271,7 @@ mod tests {
             platforms: vec![Platform::All],
             formats: vec![OutputFormat::All],
             colors: Some(16),
-            fit: Fit::Contain,
+            fit: Fit::Cover,
             padding: 0,
             background: RgbaColor::transparent(),
             android_background: RgbaColor::white(),
@@ -324,7 +379,7 @@ mod tests {
         let upscaled_raster = process(&source, 1080, 1080, &config, false, false, 0).unwrap();
         assert_eq!(upscaled_raster.image.dimensions(), (1080, 1080));
 
-        // Upscaling SVG inputs re-renders directly at the target size.
+        // Upscaling SVG inputs re-renders directly at the target size for every fit mode.
         let svg_bytes =
             br#"<svg width="4" height="4" xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4" fill="red"/></svg>"#
                 .to_vec();
@@ -332,8 +387,11 @@ mod tests {
             image: DynamicImage::new_rgba8(4, 4),
             svg: Some(svg_bytes),
         };
-        let upscaled_svg = process(&svg_source, 16, 12, &config, false, false, 0).unwrap();
-        assert_eq!(upscaled_svg.image.dimensions(), (16, 12));
+        for fit in [Fit::Contain, Fit::Cover, Fit::Stretch] {
+            config.fit = fit;
+            let upscaled_svg = process(&svg_source, 16, 12, &config, false, false, 0).unwrap();
+            assert_eq!(upscaled_svg.image.dimensions(), (16, 12));
+        }
         let bad_svg_source = Source {
             image: DynamicImage::new_rgba8(4, 4),
             svg: Some(b"not svg".to_vec()),
@@ -354,6 +412,11 @@ mod tests {
         assert!(reduced.image.to_rgba8().pixels().all(|pixel| pixel[3] == 3));
         let unchanged = quantize(image, None).unwrap();
         assert_eq!(unchanged.color_count, None);
+        let large = DynamicImage::ImageRgba8(image::RgbaImage::from_fn(260, 260, |x, y| {
+            Rgba([x as u8, y as u8, 2, 255])
+        }));
+        let large_reduced = quantize(large, Some(16)).unwrap();
+        assert!(large_reduced.color_count.unwrap() <= 16);
         assert!(quantize(DynamicImage::new_rgba8(1, 1), Some(0)).is_err());
         assert!(quantize(DynamicImage::new_rgba8(1, 1), Some(257)).is_err());
     }

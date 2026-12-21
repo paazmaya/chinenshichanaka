@@ -108,8 +108,8 @@ impl Args {
                 Arg::new("fit")
                     .long("fit")
                     .value_parser(EnumValueParser::<Fit>::new())
-                    .default_value("contain")
-                    .help("How non-square input is fitted into square output"),
+                    .default_value("cover")
+                    .help("How input is fitted to fill target dimensions"),
             )
             .arg(
                 Arg::new("padding")
@@ -344,6 +344,7 @@ mod tests {
         assert_eq!(defaults.formats, vec![OutputFormat::All]);
         assert_eq!(defaults.output, PathBuf::from("icons"));
         assert_eq!(defaults.colors, Some(256));
+        assert_eq!(defaults.fit, Fit::Cover);
         assert!(!defaults.flat);
 
         let explicit = Args::try_parse_from([
