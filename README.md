@@ -269,27 +269,27 @@ chinenshichanaka <INPUT> [OUTPUT]
 
 `OUTPUT` defaults to `icons`. If its suffix is `.ico`, it retains the backward-compatible behavior and generates only `OUTPUT` as a multi-resolution ICO.
 
-| Option                         | Description                                                                                                   |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `--platform <PLATFORM>`        | `windows`, `linux`, `macos`, `ios`, `android`, `web`, or `all`; repeat to select several; defaults to all     |
-| `--format <FORMAT>`            | `png`, `svg`, `ico`, or `all`; repeat to select several; defaults to all                                      |
-| `--name <NAME>`                | Stable icon/application name used for filenames and manifests; default `app`                                  |
-| `--short-name <NAME>`          | Optional short name for the web manifest                                                                      |
-| `--colors <2..=256>`           | Maximum RGBA palette size for PNG and ICO generation; default 256                                             |
-| `--no-quantize`                | Preserve full PNG color; conflicts with `--colors`                                                            |
-| `--fit <MODE>`                 | `cover`, `contain`, or `stretch`; default `cover`                                                             |
-| `--padding <0..=45>`           | Percentage of padding on each side; default 0                                                                 |
-| `--background <COLOR>`         | `transparent`, `#RRGGBB`, or `#RRGGBBAA`; default transparent                                                 |
-| `--android-background <COLOR>` | Android adaptive background color; default `#FFFFFF`                                                          |
-| `--filter <FILTER>`            | `lanczos3`, `triangle`, `catmull-rom`, or `nearest`; default `lanczos3`                                       |
-| `--force`                      | Replace an existing nonempty output directory; otherwise the command fails safely                             |
-| `--dry-run`                    | Validate and report the planned artifacts without writing                                                     |
+| Option                         | Description                                                                                                      |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `--platform <PLATFORM>`        | `windows`, `linux`, `macos`, `ios`, `android`, `web`, or `all`; repeat to select several; defaults to all        |
+| `--format <FORMAT>`            | `png`, `svg`, `ico`, or `all`; repeat to select several; defaults to all                                         |
+| `--name <NAME>`                | Stable icon/application name used for filenames and manifests; default `app`                                     |
+| `--short-name <NAME>`          | Optional short name for the web manifest                                                                         |
+| `--colors <2..=256>`           | Maximum RGBA palette size for PNG and ICO generation; default 256                                                |
+| `--no-quantize`                | Preserve full PNG color; conflicts with `--colors`                                                               |
+| `--fit <MODE>`                 | `cover`, `contain`, or `stretch`; default `cover`                                                                |
+| `--padding <0..=45>`           | Percentage of padding on each side; default 0                                                                    |
+| `--background <COLOR>`         | `transparent`, `#RRGGBB`, or `#RRGGBBAA`; default transparent                                                    |
+| `--android-background <COLOR>` | Android adaptive background color; default `#FFFFFF`                                                             |
+| `--filter <FILTER>`            | `lanczos3`, `triangle`, `catmull-rom`, or `nearest`; default `lanczos3`                                          |
+| `--force`                      | Replace an existing nonempty output directory; otherwise the command fails safely                                |
+| `--dry-run`                    | Validate and report the planned artifacts without writing                                                        |
 | `--flat`                       | Write one image per unique size (`{width}x{height}.png`) and all manifest files directly in the output directory |
-| `--manifest <PATH>`            | Copy the generic manifest to an additional path                                                               |
-| `-v`, `--verbose`              | Print every planned/generated artifact                                                                        |
-| `-q`, `--quiet`                | Suppress success output                                                                                       |
-| `-h`, `--help`                 | Show generated CLI help                                                                                       |
-| `-V`, `--version`              | Show the version                                                                                              |
+| `--manifest <PATH>`            | Copy the generic manifest to an additional path                                                                  |
+| `-v`, `--verbose`              | Print every planned/generated artifact                                                                           |
+| `-q`, `--quiet`                | Suppress success output                                                                                          |
+| `-h`, `--help`                 | Show generated CLI help                                                                                          |
+| `-V`, `--version`              | Show the version                                                                                                 |
 
 ## Image behavior
 

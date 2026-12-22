@@ -3,7 +3,7 @@
 This changelog covers the version history and possible upcoming changes.
 It follows the guidance from https://keepachangelog.com/en/1.0.0/.
 
-## Unreleased
+## `v0.4.0` (2026-12-22)
 
 - Add Microsoft Store (MSIX) tile and listing image sizes under `windows/store/`, including `1080x1080`, `2160x2160`, `1920x1080`, `3840x2160`, `720x1080`, `1440x2160`, `584x800`, `2400x1200`, `300x300`, `150x150`, `71x71`, `310x310`, and `310x150`
 - Add opaque Apple Mac App Store icon and listing image sizes under `macos/store/`, including `1024x1024`, `1280x800`, `1440x900`, `1920x1280`, `2560x1600`, `2880x1800`, `3840x1646`, and `3840x2560`
