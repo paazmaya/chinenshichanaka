@@ -1,4 +1,4 @@
-# Version history for chinenshichanaka
+# Version history for chinenshichanaka (知念志喜屋仲)
 
 This changelog covers the version history and possible upcoming changes.
 It follows the guidance from https://keepachangelog.com/en/1.0.0/.

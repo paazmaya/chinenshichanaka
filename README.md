@@ -306,6 +306,10 @@ Input format support follows the enabled [`image-rs` codecs](https://github.com/
 
 The image pipeline is built with [`image`](https://crates.io/crates/image), [`resvg`](https://crates.io/crates/resvg), and [`color_quant`](https://crates.io/crates/color_quant). The CLI is implemented with [`clap`](https://crates.io/crates/clap), and coverage is measured with [`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov).
 
+## Version history
+
+[Changes happening across different versions and upcoming changes are tracked in the `CHANGELOG.md` file.](CHANGELOG.md)
+
 ## License
 
 [Licensed under the MIT license.](./LICENSE)
