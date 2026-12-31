@@ -92,9 +92,7 @@ jobs:
           --cobertura --output-path cobertura.xml
 
       - name: Upload code coverage to codecov
-        uses: chainguard-actions/codecov-codecov-action@557a09aae97a3d0535b3d0e40c170356ac72aed5 # v7.2.0
-        # Stop on verification or upload errors without failing the job.
-        continue-on-error: true
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           version: v11.3.2
